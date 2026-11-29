@@ -4,6 +4,16 @@ TastyTunes for Android controls Cambridge Audio StreamMagic players directly ove
 
 The `android` branch contains the source for Android **0.13.12**, tested with the build dated **2026-11-20**. It is based on [TastyTunes desktop 0.12.0](https://github.com/mjoblin/tastytunes/commit/6157e8e2192f95bd277f5cd17b5be60d7f24cb00). See the [desktop README](README.desktop.md) for the original app.
 
+## Install and connect
+
+**[Download the 0.13.12 APK](https://github.com/ilijagosp/tastytunes-apk/releases/download/android-v0.13.12/tastytunes-v0.13.12-2026-11-20.apk)** · [Release notes and checksum](https://github.com/ilijagosp/tastytunes-apk/releases/tag/android-v0.13.12)
+
+1. Open the downloaded APK on your Android phone and tap **Install**. If Android asks, allow the app that opened the file to install apps.
+2. Open TastyTunes while your phone and streamer are on the same home network. If discovery needs help, tap the sliders icon and enter the player's IP.
+3. Allow notifications if you want to use the Android media controls.
+
+To build from source, see [Build the Android APK](#build-the-android-apk).
+
 ## What you can do
 
 - Discover your player on the local network, or enter its IP address under the sliders icon.
@@ -11,11 +21,19 @@ The `android` branch contains the source for Android **0.13.12**, tested with th
 - Use Now Playing and the Android media notification for playback controls and artwork. When TIDAL Connect playback is active, TastyTunes can show and control it.
 - Tap Play to wake a reachable player from network standby and request playback.
 
-## Install and connect
+## Screenshots
 
-1. Build the APK below and copy it to your Android phone.
-2. Open the APK in your phone's file manager and tap **Install**. If Android asks, allow that file manager to install apps.
-3. Open TastyTunes while your phone and streamer are on the same home network. If discovery needs help, tap the sliders icon and enter the player's IP. Allow notifications to use the Android media controls.
+| Live radio | TIDAL Connect | USB playback |
+| :---: | :---: | :---: |
+| <img src="./docs/screenshots/now-playing-radio.jpg" width="220" alt="Now Playing with live radio, album art, and audio format details"> | <img src="./docs/screenshots/now-playing-tidal.jpg" width="220" alt="Now Playing with TIDAL Connect and a track progress bar"> | <img src="./docs/screenshots/now-playing-usb.jpg" width="220" alt="Now Playing with a USB track, album art, and FLAC format details"> |
+
+| Playback queue | Radio presets | Preset actions |
+| :---: | :---: | :---: |
+| <img src="./docs/screenshots/queue.jpg" width="220" alt="Playback queue with the current track highlighted"> | <img src="./docs/screenshots/presets.jpg" width="220" alt="Saved internet radio presets on the AXN10"> | <img src="./docs/screenshots/preset-actions.jpg" width="220" alt="Preset menu with move, rename, and delete actions"> |
+
+| USB favorites | USB album folders | USB album tracks |
+| :---: | :---: | :---: |
+| <img src="./docs/screenshots/usb-favorites.jpg" width="220" alt="USB storage and favorite artist folders"> | <img src="./docs/screenshots/usb-albums.jpg" width="220" alt="Artist folder with albums and cover thumbnails"> | <img src="./docs/screenshots/usb-album-tracks.jpg" width="220" alt="USB album track list with a Play album button"> |
 
 ## Build the Android APK
 

@@ -4,6 +4,7 @@ type DiagnosticField = "connection" | "resync" | "playback" | "control" | "wake"
 export type OnlineArtworkSource = "online-cover" | "online-artist";
 
 interface AxnMediaPlugin {
+  getFormFactor(): Promise<{ television: boolean }>;
   connect(options: { host: string }): Promise<{ notificationPermission: boolean }>;
   loadArtwork(options: { url: string }): Promise<{ dataUrl: string }>;
   lookupArtwork(options: {

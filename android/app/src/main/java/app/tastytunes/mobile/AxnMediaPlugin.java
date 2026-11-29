@@ -5,6 +5,7 @@ import android.content.ClipData;
 import android.content.ClipboardManager;
 import android.content.Intent;
 import android.content.pm.PackageManager;
+import android.content.res.Configuration;
 import android.graphics.Bitmap;
 import android.os.Build;
 import android.util.Base64;
@@ -42,6 +43,17 @@ public class AxnMediaPlugin extends Plugin {
     private static long lastMusicBrainzRequestAt = 0;
     private static final Map<String, String[]> artworkLookupCache = new HashMap<>();
     private volatile String diagnosticsPreview;
+
+    @PluginMethod
+    public void getFormFactor(PluginCall call) {
+        int uiMode = getContext().getResources().getConfiguration().uiMode
+            & Configuration.UI_MODE_TYPE_MASK;
+        boolean television = uiMode == Configuration.UI_MODE_TYPE_TELEVISION
+            || getContext().getPackageManager().hasSystemFeature(PackageManager.FEATURE_LEANBACK);
+        JSObject result = new JSObject();
+        result.put("television", television);
+        call.resolve(result);
+    }
 
     @PluginMethod
     public void recordDiagnostic(PluginCall call) {

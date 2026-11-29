@@ -47,6 +47,7 @@ import {
   type DevicePreset,
 } from "./presets";
 import { browseUsb, findUsbLibrary, playUsbAlbum, playUsbTrack, type UsbLibrary } from "./usb";
+import { focusActiveTvTab, useTvNavigation } from "./tvNavigation";
 
 type Page = "now-playing" | "queue" | "presets" | "usb";
 type Frame = { path?: string; params?: { data?: unknown; [key: string]: unknown } };
@@ -381,7 +382,7 @@ function ScrollingLine({
   );
 }
 
-export function MobileApp(): React.JSX.Element {
+export function MobileApp({ television = false }: { television?: boolean }): React.JSX.Element {
   const [ip, setIp] = useState(() => localStorage.getItem(STORAGE_KEY) ?? "");
   const [draftIp, setDraftIp] = useState(ip);
   const [deviceName, setDeviceName] = useState("");
@@ -467,10 +468,12 @@ export function MobileApp(): React.JSX.Element {
   const touchStartX = useRef<number | null>(null);
   const touchStartY = useRef<number | null>(null);
   const lastArtworkTap = useRef<number>(0);
+  const lastArtworkSelect = useRef<{ key: string; time: number } | null>(null);
   const usbList = useRef<HTMLElement | null>(null);
   const usbScrollPositions = useRef(new Map<string, number>());
   const usbNavigationPending = useRef(false);
   const usbRestoreTarget = useRef<string | null>(null);
+  const tvUsbShortcutPath = useRef<string | null>(null);
   const usbFavoriteResolutionRequest = useRef(0);
   const presetUpdate = async (preset: DevicePreset, action: "up" | "down" | "delete") => {
     if (!ip || preset.id == null || presetActionInFlight.current) return;
@@ -998,6 +1001,7 @@ export function MobileApp(): React.JSX.Element {
       }));
       setUsbLibrary(library);
       setUsbNodes(nodes);
+      tvUsbShortcutPath.current = null;
       setUsbPath([{ id: "0", name: library.name }]);
       void resolveUsbFavorites(library, nodes);
     } catch {
@@ -1153,7 +1157,12 @@ export function MobileApp(): React.JSX.Element {
     if (nextIndex !== currentRadioIndex) recallPreset(radioPresets[nextIndex]);
   };
 
-  const onArtworkTouchEnd = (event: React.PointerEvent<HTMLDivElement>): void => {
+  const retryArtwork = (): void => {
+    setArtworkRetryPendingKey(artworkLookupKey);
+    setArtworkRetry((serial) => serial + 1);
+  };
+
+  const onArtworkTouchEnd = (event: React.PointerEvent<HTMLElement>): void => {
     if (touchStartX.current == null) return;
     const delta = event.clientX - touchStartX.current;
     const deltaY = event.clientY - (touchStartY.current ?? event.clientY);
@@ -1162,8 +1171,7 @@ export function MobileApp(): React.JSX.Element {
     if (Math.abs(delta) < 24 && Math.abs(deltaY) < 24) {
       const now = Date.now();
       if (now - lastArtworkTap.current < 360 && connected && !!artworkLookupKey) {
-        setArtworkRetryPendingKey(artworkLookupKey);
-        setArtworkRetry((serial) => serial + 1);
+        retryArtwork();
         lastArtworkTap.current = 0;
       } else lastArtworkTap.current = now;
       return;
@@ -1198,14 +1206,15 @@ export function MobileApp(): React.JSX.Element {
 
   const backUsb = async (): Promise<void> => {
     if (!usbLibrary) return;
-    const parent = usbPath[usbPath.length - 2];
+    const fromFavorite = television && tvUsbShortcutPath.current === currentUsbPathKey;
+    const parentPath = fromFavorite ? usbPath.slice(0, 1) : usbPath.slice(0, -1);
+    const parent = parentPath[parentPath.length - 1];
     if (!parent) {
       if (usbList.current)
         usbScrollPositions.current.set(currentUsbPathKey, usbList.current.scrollTop);
       setPage(priorPage.current === "usb" ? "now-playing" : priorPage.current);
       return;
     }
-    const parentPath = usbPath.slice(0, -1);
     beginUsbNavigation(parentPath.map((part) => part.id).join("/"));
     setUsbLoading(true);
     try {
@@ -1216,6 +1225,7 @@ export function MobileApp(): React.JSX.Element {
         })),
       );
       setUsbPath(parentPath);
+      if (fromFavorite) tvUsbShortcutPath.current = null;
       setUsbError("");
     } catch {
       usbRestoreTarget.current = null;
@@ -1235,7 +1245,25 @@ export function MobileApp(): React.JSX.Element {
       setShowSettings(false);
       return;
     }
+    if (
+      television &&
+      page === "presets" &&
+      (presetMenuId != null || renamePresetTarget || deletePresetTarget)
+    ) {
+      setPresetMenuId(null);
+      setRenamePresetTarget(null);
+      setDeletePresetTarget(null);
+      return;
+    }
+    if (television && page === "usb" && usbLoading) return;
+    const atListRoot =
+      page === "queue" || page === "presets" || (page === "usb" && usbPath.length <= 1);
+    if (television && atListRoot && focusActiveTvTab(tvShell.current)) return;
     if (page === "usb") {
+      if (television && !usbLibrary) {
+        setPage("now-playing");
+        return;
+      }
       void backUsb();
       return;
     }
@@ -1387,12 +1415,14 @@ export function MobileApp(): React.JSX.Element {
           { id: target.id, name: target.title },
         ];
       }
-      usbRestoreTarget.current = nextPath.map((part) => part.id).join("/");
+      const targetPathKey = nextPath.map((part) => part.id).join("/");
+      usbRestoreTarget.current = targetPathKey;
       const nodes = (await browseUsb(usbLibrary, target.id)).map((node) => ({
         ...node,
         artUrl: node.artUrl || folderArtwork.current.get(node.id) || null,
       }));
       setUsbNodes(nodes);
+      if (television) tvUsbShortcutPath.current = targetPathKey;
       setUsbPath(nextPath);
       setUsbFavorites((favorites) =>
         favorites.map((item) =>
@@ -1536,10 +1566,24 @@ export function MobileApp(): React.JSX.Element {
     metadata?.mqa && metadata.mqa !== "none" ? `MQA ${metadata.mqa}` : null,
   ].filter((item): item is string => !!item);
 
+  const canLookUpTrackArt = !!baseArtist && !!baseTitle && baseTitle !== "Live radio";
+  const hasRadioParadiseFeed = /radio paradise/i.test(artworkStationForLookup);
+  const canRetryTvArtwork =
+    connected && !!artworkLookupKey && (canLookUpTrackArt || hasRadioParadiseFeed);
+  const onArtworkSelect = (): void => {
+    if (!canRetryTvArtwork || manualArtworkRetry) return;
+    const previous = lastArtworkSelect.current;
+    const time = performance.now();
+    if (previous?.key === artworkLookupKey && time - previous.time < 500) {
+      lastArtworkSelect.current = null;
+      retryArtwork();
+      return;
+    }
+    lastArtworkSelect.current = { key: artworkLookupKey, time };
+  };
+
   useEffect(() => {
     let live = true;
-    const canLookUpTrackArt = !!baseArtist && !!baseTitle && baseTitle !== "Live radio";
-    const hasRadioParadiseFeed = /radio paradise/i.test(artworkStationForLookup);
     if (
       !connected ||
       (rawArtwork && !isRadio && !manualArtworkRetry) ||
@@ -1628,6 +1672,8 @@ export function MobileApp(): React.JSX.Element {
     baseArtist,
     baseAlbum,
     baseTitle,
+    canLookUpTrackArt,
+    hasRadioParadiseFeed,
     artworkLookupKey,
     isRadio,
     radioName,
@@ -1662,8 +1708,40 @@ export function MobileApp(): React.JSX.Element {
     if (isRadio || isTidalConnect) setUsbPlaybackActive(false);
   }, [isRadio, isTidalConnect]);
 
+  const tvPanel =
+    diagnostics !== null
+      ? "dialog[open]"
+      : showSettings
+        ? ".mobile-setup"
+        : page !== "presets"
+          ? null
+          : renamePresetTarget
+            ? ".mobile-preset-rename"
+            : deletePresetTarget
+              ? ".mobile-preset-confirm"
+              : presetMenuId != null
+                ? ".mobile-preset-menu"
+                : null;
+  const tvShell = useTvNavigation(
+    television,
+    page === "usb" ? `usb/${ip}/${currentUsbPathKey}` : page,
+    tvPanel,
+    page !== "usb" || !usbLoading,
+    page !== "now-playing",
+  );
+  const ArtworkFrame = television ? "button" : "div";
+  const ArtworkPlaceholder = television ? "span" : "div";
+  const liveIndicator = isRadio && connected && (
+    <span className="mobile-live-indicator" aria-label="Live radio stream">
+      LIVE
+    </span>
+  );
+
   return (
-    <main className="mobile-shell">
+    <main
+      className={television ? "mobile-shell tv-shell" : "mobile-shell"}
+      ref={television ? tvShell : undefined}
+    >
       <header className="mobile-header">
         <div>
           <span className="mobile-eyebrow">TASTYTUNES</span>
@@ -1680,6 +1758,7 @@ export function MobileApp(): React.JSX.Element {
         <button
           className="mobile-icon"
           aria-label="Device settings"
+          data-tv-focus={television ? "settings" : undefined}
           onClick={() => {
             setDraftIp(ip);
             setShowSettings((shown) => !shown);
@@ -1792,25 +1871,48 @@ export function MobileApp(): React.JSX.Element {
 
       {page === "now-playing" && (
         <section className="mobile-player" aria-live="polite">
-          <div
+          <ArtworkFrame
             key={swipeFeedback?.serial ?? 0}
             className="mobile-art-frame"
             data-swipe={swipeFeedback?.direction}
-            onPointerDown={(event) => {
-              touchStartX.current = event.clientX;
-              touchStartY.current = event.clientY;
-            }}
-            onPointerUp={onArtworkTouchEnd}
-            onPointerCancel={() => {
-              touchStartX.current = null;
-              touchStartY.current = null;
-            }}
+            data-tv-start={television ? "" : undefined}
+            data-tv-focus={television ? "artwork" : undefined}
+            type={television ? "button" : undefined}
+            aria-label={television ? "Album artwork. Press OK twice to retry." : undefined}
+            aria-disabled={television ? !canRetryTvArtwork : undefined}
+            onClick={television ? onArtworkSelect : undefined}
+            onBlur={
+              television
+                ? () => {
+                    lastArtworkSelect.current = null;
+                  }
+                : undefined
+            }
+            onPointerDown={
+              television
+                ? undefined
+                : (event) => {
+                    touchStartX.current = event.clientX;
+                    touchStartY.current = event.clientY;
+                  }
+            }
+            onPointerUp={television ? undefined : onArtworkTouchEnd}
+            onPointerCancel={
+              television
+                ? undefined
+                : () => {
+                    touchStartX.current = null;
+                    touchStartY.current = null;
+                  }
+            }
             title={
-              isUsbPlayback
-                ? "Swipe to move through songs"
-                : radioPresets.length > 1
-                  ? "Swipe to change radio station"
-                  : undefined
+              television
+                ? undefined
+                : isUsbPlayback
+                  ? "Swipe to move through songs"
+                  : radioPresets.length > 1
+                    ? "Swipe to change radio station"
+                    : undefined
             }
           >
             <ArtworkImage
@@ -1841,15 +1943,15 @@ export function MobileApp(): React.JSX.Element {
               }
               refreshVersion={activeOnlineArtwork?.refreshVersion}
               fallback={
-                <div className="mobile-art-placeholder">
+                <ArtworkPlaceholder className="mobile-art-placeholder">
                   <VinylIcon className="mobile-vinyl" size={112} strokeWidth={1.15} />
-                </div>
+                </ArtworkPlaceholder>
               }
             />
             {artworkRetryPendingKey === artworkLookupKey && !!artworkLookupKey && (
               <LoaderCircle className="mobile-art-retry-spinner" size={13} aria-label="" />
             )}
-          </div>
+          </ArtworkFrame>
           <div className="mobile-track">
             {artist && <ScrollingLine className="mobile-artist-line">{artist}</ScrollingLine>}
             <ScrollingLine className="mobile-title-line">{title}</ScrollingLine>
@@ -1857,9 +1959,14 @@ export function MobileApp(): React.JSX.Element {
             {!artist && !album && !connected && (
               <span>{discoveryMessage || "Searching for your streamer…"}</span>
             )}
-            {isRadio && currentStation && (
+            {television && isRadio ? (
+              <div className="tv-station">
+                {currentStation && <small className="mobile-radio-status">{currentStation}</small>}
+                {liveIndicator}
+              </div>
+            ) : isRadio && currentStation ? (
               <small className="mobile-radio-status">Station playing: {currentStation}</small>
-            )}
+            ) : null}
             {(signalFacts.length > 0 || metadata?.lossless) && (
               <div className="mobile-signal-facts" aria-label="Audio format">
                 {signalFacts.map((fact) => (
@@ -1886,16 +1993,16 @@ export function MobileApp(): React.JSX.Element {
                 </div>
               </div>
             )}
-            {isRadio && connected && (
+            {!television && isRadio && connected && (
               <div className="mobile-live-indicator" aria-label="Live radio stream">
                 LIVE
               </div>
             )}
             {isTidalConnect ? (
               <small className="mobile-swipe-hint">Playing over Tidal Connect</small>
-            ) : isUsbPlayback ? (
+            ) : !television && isUsbPlayback ? (
               <small className="mobile-swipe-hint">Swipe artwork to move through songs</small>
-            ) : radioPresets.length > 1 ? (
+            ) : !television && radioPresets.length > 1 ? (
               <small className="mobile-swipe-hint">Swipe artwork to change station</small>
             ) : null}
           </div>
@@ -1903,6 +2010,7 @@ export function MobileApp(): React.JSX.Element {
             <button
               className="mobile-skip"
               aria-label="Previous station or track"
+              data-tv-focus={television ? "previous" : undefined}
               disabled={!connected || playerResyncing}
               onClick={() => stepRadio(-1)}
             >
@@ -1913,6 +2021,7 @@ export function MobileApp(): React.JSX.Element {
             </button>
             <button
               className="mobile-play"
+              data-tv-focus={television ? "play" : undefined}
               aria-label={
                 playbackFailed
                   ? `${isPlaying ? "Pause" : "Play"} again, no response`
@@ -1921,7 +2030,8 @@ export function MobileApp(): React.JSX.Element {
                     : "Play"
               }
               aria-busy={!!playbackPending}
-              disabled={!connected || playerResyncing || !!playbackPending}
+              aria-disabled={television && !!playbackPending ? true : undefined}
+              disabled={!connected || playerResyncing || (!television && !!playbackPending)}
               onClick={() => void handlePlayback(isPlaying ? "pause" : "play")}
             >
               <span className="mobile-control-face">
@@ -1946,6 +2056,7 @@ export function MobileApp(): React.JSX.Element {
             <button
               className="mobile-skip"
               aria-label="Next station or track"
+              data-tv-focus={television ? "next" : undefined}
               disabled={!connected || playerResyncing}
               onClick={() => stepRadio(1)}
             >
@@ -1992,7 +2103,11 @@ export function MobileApp(): React.JSX.Element {
               {presets.map((preset, index) => (
                 <div className="mobile-preset-entry" key={preset.id}>
                   <div className="mobile-preset-row">
-                    <button className="mobile-preset" onClick={() => recallPreset(preset)}>
+                    <button
+                      className="mobile-preset"
+                      data-tv-focus={television ? `preset/${preset.id}` : undefined}
+                      onClick={() => recallPreset(preset)}
+                    >
                       {preset.art_url ? (
                         <img src={preset.art_url} alt="" />
                       ) : (
@@ -2012,6 +2127,7 @@ export function MobileApp(): React.JSX.Element {
                     </button>
                     <button
                       className="mobile-preset-options"
+                      data-tv-focus={television ? `preset-options/${preset.id}` : undefined}
                       aria-label={`Options for ${preset.name || "preset"}`}
                       aria-expanded={presetMenuId === preset.id}
                       onClick={() =>
@@ -2099,7 +2215,12 @@ export function MobileApp(): React.JSX.Element {
                       >
                         Delete
                       </button>
-                      <button onClick={() => setDeletePresetTarget(null)}>Cancel</button>
+                      <button
+                        data-tv-start={television ? "" : undefined}
+                        onClick={() => setDeletePresetTarget(null)}
+                      >
+                        Cancel
+                      </button>
                     </div>
                   )}
                 </div>
@@ -2145,6 +2266,7 @@ export function MobileApp(): React.JSX.Element {
                 return (
                   <button
                     className={`mobile-queue-row ${active ? "active" : ""}`}
+                    data-tv-focus={television ? `queue/${item.id ?? index}` : undefined}
                     key={`${item.id ?? "queue"}-${index}`}
                     onClick={() => item.id != null && command({ queue_id: item.id })}
                   >
@@ -2248,6 +2370,7 @@ export function MobileApp(): React.JSX.Element {
                     <div className="mobile-usb-row" key={node.id}>
                       <button
                         className="mobile-usb-main"
+                        data-tv-focus={television ? `usb-node/${node.id}` : undefined}
                         onClick={() =>
                           node.isContainer ? void openUsbFolder(node) : void playUsb(node)
                         }
@@ -2283,6 +2406,7 @@ export function MobileApp(): React.JSX.Element {
                       {isFavoriteArtistFolder(node) && (
                         <button
                           className={`mobile-favorite-toggle ${favorite ? "is-favorite" : ""}`}
+                          data-tv-focus={television ? `usb-star/${node.id}` : undefined}
                           aria-label={`${favorite ? "Remove from" : "Add to"} Favorites: ${node.title}`}
                           aria-pressed={!!favorite}
                           onClick={() => toggleUsbFavorite(node)}
@@ -2293,6 +2417,7 @@ export function MobileApp(): React.JSX.Element {
                       {isAudioTrack(node) && (
                         <button
                           className="mobile-usb-play"
+                          data-tv-focus={television ? `usb-play/${node.id}` : undefined}
                           aria-label={`Play ${node.title}`}
                           disabled={playingUsbId === node.id}
                           onClick={() => void playUsb(node)}
@@ -2326,6 +2451,7 @@ export function MobileApp(): React.JSX.Element {
                           >
                             <button
                               className="mobile-usb-main"
+                              data-tv-focus={television ? `usb-favorite/${favorite.id}` : undefined}
                               disabled={available === false || usbLoading}
                               onClick={() => void openUsbFavorite(favorite)}
                             >
@@ -2345,6 +2471,9 @@ export function MobileApp(): React.JSX.Element {
                             </button>
                             <button
                               className="mobile-favorite-toggle is-favorite"
+                              data-tv-focus={
+                                television ? `usb-favorite-star/${favorite.id}` : undefined
+                              }
                               aria-label={`Remove ${favorite.name} from Favorites`}
                               onClick={() => removeUsbFavorite(favorite.id)}
                             >

@@ -385,6 +385,7 @@ function nodeOf(raw: Record<string, unknown>, isContainer: boolean): MediaNode |
     upnpClass: text(raw.class) ?? "",
     isContainer,
     artUrl: pickArt(raw.albumArtURI),
+    ...(res && text(res) ? { resourceUrl: text(res) } : {}),
     artist,
     album: first(raw.album),
     year,

@@ -69,6 +69,7 @@ describe("extraction: a spec-clean track", () => {
       upnpClass: "object.item.audioItem.musicTrack",
       isContainer: false,
       artUrl: "http://server/art/a1.jpg",
+      resourceUrl: "http://server/t1",
       artist: "The Placeholders",
       album: "First Light",
       year: "2013",

@@ -27,9 +27,15 @@
     "check": "npm run typecheck && npm run lint && npm run format:check && npm run test",
     "dist:mac": "electron-vite build && electron-builder --mac",
     "dist:win": "electron-vite build && node scripts/build-win.mjs",
-    "dist:linux": "electron-vite build && electron-builder --linux"
+    "dist:linux": "electron-vite build && electron-builder --linux",
+    "build:android:web": "vite build --config vite.mobile.config.ts",
+    "android:add": "npm run build:android:web && cap add android",
+    "android:sync": "npm run build:android:web && cap sync android",
+    "android:apk": "npm run build:android:web && cap sync android && ANDROID_HOME=${ANDROID_HOME:-/usr/lib/android-sdk} ANDROID_SDK_ROOT=${ANDROID_SDK_ROOT:-/usr/lib/android-sdk} JAVA_HOME=/usr/lib/jvm/java-21-openjdk-amd64 JAVA_TOOL_OPTIONS=${JAVA_TOOL_OPTIONS:--Djdk.lang.Process.launchMechanism=VFORK} PATH=/usr/lib/jvm/java-21-openjdk-amd64/bin:$PATH sh -c 'cd android && ./gradlew assembleDebug --no-daemon' && node scripts/archive-android-apk.mjs"
   },
   "dependencies": {
+    "@capacitor/android": "^7.4.3",
+    "@capacitor/core": "^7.4.3",
     "@fontsource-variable/fraunces": "^5.2.9",
     "@fontsource-variable/hanken-grotesk": "^5.3.0",
     "@fontsource-variable/newsreader": "^5.3.0",
@@ -55,6 +61,7 @@
     "@types/node": "^22.10.0",
     "@types/react": "^19.0.0",
     "@types/react-dom": "^19.0.0",
+    "@capacitor/cli": "^7.4.3",
     "@types/ws": "^8.5.13",
     "@vitejs/plugin-react": "^4.3.4",
     "electron": "^38.0.0",

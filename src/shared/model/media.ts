@@ -78,6 +78,8 @@ export interface MediaNode {
   upnpClass: string;
   isContainer: boolean;
   artUrl: string | null;
+  /** Primary resource URL from DIDL, used by mobile clients to resolve sibling cover images. */
+  resourceUrl?: string | null;
   artist: string | null;
   album: string | null;
   /** Release year, when the server sends dc:date (Asset does; the USB server doesn't). */

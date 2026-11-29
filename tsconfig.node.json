@@ -21,6 +21,8 @@
     "src/preload/index.ts",
     "src/shared/**/*",
     "electron.vite.config.ts",
+    "vite.mobile.config.ts",
+    "capacitor.config.ts",
     "vitest.config.ts"
   ]
 }

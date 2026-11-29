@@ -17,5 +17,11 @@
       "@shared/*": ["src/shared/*"]
     }
   },
-  "include": ["src/renderer/src/**/*", "src/preload/index.d.ts", "src/shared/**/*"]
+  "include": [
+    "src/renderer/src/**/*",
+    "src/mobile/**/*",
+    "src/main/media/didl.ts",
+    "src/preload/index.d.ts",
+    "src/shared/**/*"
+  ]
 }

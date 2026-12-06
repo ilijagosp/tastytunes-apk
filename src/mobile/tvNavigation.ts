@@ -113,6 +113,7 @@ export function useTvNavigation(
   panelSelector: string | null,
   ready: boolean,
   listView: boolean,
+  setArtworkCaptionVisible?: (visible: boolean) => void,
 ) {
   const shell = useRef<HTMLElement>(null);
   const remembered = useRef(new Map<string, string>());
@@ -128,13 +129,13 @@ export function useTvNavigation(
         (element) => element.getClientRects().length > 0,
       );
     const start = (available: HTMLElement[]): HTMLElement | undefined => {
-      const panel = scope();
-      if (panel !== root) {
-        return available.find((element) => element.matches("[data-tv-start]")) ?? available[0];
-      }
+      const defaultControl = available.find((element) => element.hasAttribute("data-tv-start"));
+      if (scope() !== root) return defaultControl ?? available[0];
+
       const previous = remembered.current.get(view);
       const saved = previous && available.find((element) => element.dataset.tvFocus === previous);
       if (saved) return saved;
+      if (defaultControl) return defaultControl;
       if (listView) {
         return (
           listRows(available)[0]?.[0] ??
@@ -142,7 +143,7 @@ export function useTvNavigation(
           available.find((element) => element.matches(`${tabButton}.active`))
         );
       }
-      return available.find((element) => element.matches("[data-tv-start]")) ?? available[0];
+      return available[0];
     };
 
     const remember = (event: FocusEvent): void => {
@@ -156,6 +157,11 @@ export function useTvNavigation(
       if (key === "Escape" || key === "GoBack" || key === "BrowserBack") {
         event.preventDefault();
         if (!event.repeat) document.dispatchEvent(new Event("backbutton"));
+        return;
+      }
+      if (setArtworkCaptionVisible && (key === "ArrowUp" || key === "ArrowDown")) {
+        event.preventDefault();
+        setArtworkCaptionVisible(key === "ArrowUp");
         return;
       }
       const arrow =
@@ -222,7 +228,7 @@ export function useTvNavigation(
       root.removeEventListener("focusin", remember);
       document.removeEventListener("keydown", onKeyDown);
     };
-  }, [television, view, panelSelector, ready, listView]);
+  }, [television, view, panelSelector, ready, listView, setArtworkCaptionVisible]);
 
   return shell;
 }

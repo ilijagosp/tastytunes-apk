@@ -47,6 +47,7 @@ import {
   type DevicePreset,
 } from "./presets";
 import { browseUsb, findUsbLibrary, playUsbAlbum, playUsbTrack, type UsbLibrary } from "./usb";
+import { useTvArtworkView } from "./tvArtworkView";
 import { focusActiveTvTab, useTvNavigation } from "./tvNavigation";
 
 type Page = "now-playing" | "queue" | "presets" | "usb";
@@ -243,6 +244,7 @@ function ArtworkImage({
   diagnosticSource,
   diagnosticFallbackSource,
   refreshVersion = 0,
+  onArtworkChange,
 }: {
   url: string | null | undefined;
   fallbackUrl?: string | null;
@@ -253,6 +255,7 @@ function ArtworkImage({
   diagnosticSource?: OnlineArtworkSource | "station-logo" | "streamer-art" | "vinyl";
   diagnosticFallbackSource?: OnlineArtworkSource | "station-logo" | "streamer-art";
   refreshVersion?: number;
+  onArtworkChange?: (dataUrl: string | null) => void;
 }): React.JSX.Element {
   const [loadedArtwork, setLoadedArtwork] = useState<{ url: string; dataUrl: string } | null>(null);
   const [failed, setFailed] = useState(false);
@@ -344,8 +347,15 @@ function ArtworkImage({
     diagnosticSource,
     diagnosticFallbackSource,
   ]);
-  if (!activeUrl || failed || loadedArtwork?.url !== activeUrl) return <>{fallback}</>;
-  return <img className={className} src={loadedArtwork.dataUrl} alt={alt} draggable={false} />;
+  const image =
+    activeUrl && !failed && loadedArtwork?.url === activeUrl ? loadedArtwork.dataUrl : null;
+  useLayoutEffect(() => {
+    if (!onArtworkChange) return;
+    onArtworkChange(image);
+    return () => onArtworkChange(null);
+  }, [image, onArtworkChange]);
+  if (!image) return <>{fallback}</>;
+  return <img className={className} src={image} alt={alt} draggable={false} />;
 }
 
 function ScrollingLine({
@@ -427,6 +437,7 @@ export function MobileApp({ television = false }: { television?: boolean }): Rea
   const [usbPlaybackActive, setUsbPlaybackActive] = useState(false);
   const [artworkRetry, setArtworkRetry] = useState(0);
   const [artworkRetryPendingKey, setArtworkRetryPendingKey] = useState("");
+  const [tvArtworkImage, setTvArtworkImage] = useState<string | null>(null);
   const [swipeFeedback, setSwipeFeedback] = useState<{
     direction: "next" | "previous";
     serial: number;
@@ -468,7 +479,6 @@ export function MobileApp({ television = false }: { television?: boolean }): Rea
   const touchStartX = useRef<number | null>(null);
   const touchStartY = useRef<number | null>(null);
   const lastArtworkTap = useRef<number>(0);
-  const lastArtworkSelect = useRef<{ key: string; time: number } | null>(null);
   const usbList = useRef<HTMLElement | null>(null);
   const usbScrollPositions = useRef(new Map<string, number>());
   const usbNavigationPending = useRef(false);
@@ -1130,9 +1140,9 @@ export function MobileApp({ television = false }: { television?: boolean }): Rea
   ]
     .filter(Boolean)
     .join(" ");
-  const isTidalConnect = /tidal/i.test(playbackSourceText);
-  const isUsbPlayback =
-    usbPlaybackActive || /\b(?:usb|upnp|music library|local music)\b/i.test(playbackSourceText);
+  const reportedPlaybackKind = playbackKind(playbackSourceText);
+  const isTidalConnect = reportedPlaybackKind === "tidal-connect";
+  const isUsbPlayback = usbPlaybackActive || reportedPlaybackKind === "usb-library";
   const currentRadioIndex = radioPresets.findIndex(
     (preset) =>
       preset.id === radioId ||
@@ -1237,6 +1247,11 @@ export function MobileApp({ television = false }: { television?: boolean }): Rea
   };
 
   const handleAndroidBack = (): void => {
+    if (tvArtwork.active) {
+      tvArtwork.close();
+      return;
+    }
+    if (tvArtwork.cancelSelection()) return;
     if (diagnostics !== null) {
       diagnosticsDialog.current?.close();
       return;
@@ -1571,15 +1586,9 @@ export function MobileApp({ television = false }: { television?: boolean }): Rea
   const canRetryTvArtwork =
     connected && !!artworkLookupKey && (canLookUpTrackArt || hasRadioParadiseFeed);
   const onArtworkSelect = (): void => {
-    if (!canRetryTvArtwork || manualArtworkRetry) return;
-    const previous = lastArtworkSelect.current;
-    const time = performance.now();
-    if (previous?.key === artworkLookupKey && time - previous.time < 500) {
-      lastArtworkSelect.current = null;
-      retryArtwork();
-      return;
-    }
-    lastArtworkSelect.current = { key: artworkLookupKey, time };
+    tvArtwork.select(artworkLookupKey, () => {
+      if (canRetryTvArtwork && !manualArtworkRetry) retryArtwork();
+    });
   };
 
   useEffect(() => {
@@ -1722,12 +1731,19 @@ export function MobileApp({ television = false }: { television?: boolean }): Rea
               : presetMenuId != null
                 ? ".mobile-preset-menu"
                 : null;
+  const tvArtworkAvailable =
+    television && page === "now-playing" && !tvPanel && connected && !playerResyncing;
+  const tvArtwork = useTvArtworkView(tvArtworkAvailable);
+  const tvArtworkActive = tvArtwork.active && page === "now-playing";
+  const tvArtworkOpen = tvArtwork.view === "cover" && tvArtworkActive;
+  const tvArtworkCaptionVisible = tvArtworkOpen && tvArtwork.captionVisible;
   const tvShell = useTvNavigation(
     television,
     page === "usb" ? `usb/${ip}/${currentUsbPathKey}` : page,
-    tvPanel,
+    tvArtworkActive ? ".tv-art-backdrop" : tvPanel,
     page !== "usb" || !usbLoading,
     page !== "now-playing",
+    tvArtworkOpen ? tvArtwork.setCaptionVisible : undefined,
   );
   const ArtworkFrame = television ? "button" : "div";
   const ArtworkPlaceholder = television ? "span" : "div";
@@ -1736,13 +1752,21 @@ export function MobileApp({ television = false }: { television?: boolean }): Rea
       LIVE
     </span>
   );
+  const tvArtworkLabel = tvArtworkActive
+    ? tvArtworkCaptionVisible
+      ? [title, artist].filter(Boolean).join(" · ")
+      : "Full-screen album artwork"
+    : canRetryTvArtwork
+      ? "Album artwork. Press OK to view full screen. Press OK twice to retry the artwork search."
+      : "Album artwork. Press OK to view full screen.";
 
   return (
     <main
       className={television ? "mobile-shell tv-shell" : "mobile-shell"}
       ref={television ? tvShell : undefined}
+      data-tv-artwork-view={tvArtworkActive ? tvArtwork.view : undefined}
     >
-      <header className="mobile-header">
+      <header className="mobile-header" inert={tvArtworkActive || undefined}>
         <div>
           <span className="mobile-eyebrow">TASTYTUNES</span>
           <h1>
@@ -1871,23 +1895,24 @@ export function MobileApp({ television = false }: { television?: boolean }): Rea
 
       {page === "now-playing" && (
         <section className="mobile-player" aria-live="polite">
+          {television && (
+            <div className="tv-art-backdrop" aria-hidden="true">
+              {tvArtworkActive && tvArtworkImage && <img src={tvArtworkImage} alt="" />}
+            </div>
+          )}
           <ArtworkFrame
             key={swipeFeedback?.serial ?? 0}
+            ref={television ? tvArtwork.attachArtwork : undefined}
             className="mobile-art-frame"
             data-swipe={swipeFeedback?.direction}
             data-tv-start={television ? "" : undefined}
             data-tv-focus={television ? "artwork" : undefined}
             type={television ? "button" : undefined}
-            aria-label={television ? "Album artwork. Press OK twice to retry." : undefined}
-            aria-disabled={television ? !canRetryTvArtwork : undefined}
-            onClick={television ? onArtworkSelect : undefined}
-            onBlur={
-              television
-                ? () => {
-                    lastArtworkSelect.current = null;
-                  }
-                : undefined
-            }
+            tabIndex={tvArtworkActive ? -1 : undefined}
+            aria-label={television ? tvArtworkLabel : undefined}
+            aria-disabled={television ? tvArtworkActive || !tvArtworkAvailable : undefined}
+            onClick={television && !tvArtworkActive ? onArtworkSelect : undefined}
+            onBlur={television ? tvArtwork.cancelSelection : undefined}
             onPointerDown={
               television
                 ? undefined
@@ -1942,6 +1967,7 @@ export function MobileApp({ television = false }: { television?: boolean }): Rea
                   : undefined
               }
               refreshVersion={activeOnlineArtwork?.refreshVersion}
+              onArtworkChange={television ? setTvArtworkImage : undefined}
               fallback={
                 <ArtworkPlaceholder className="mobile-art-placeholder">
                   <VinylIcon className="mobile-vinyl" size={112} strokeWidth={1.15} />
@@ -1951,8 +1977,34 @@ export function MobileApp({ television = false }: { television?: boolean }): Rea
             {artworkRetryPendingKey === artworkLookupKey && !!artworkLookupKey && (
               <LoaderCircle className="mobile-art-retry-spinner" size={13} aria-label="" />
             )}
+            {television && (
+              <span className="tv-art-caption" aria-hidden={!tvArtworkCaptionVisible}>
+                <span
+                  className="tv-art-caption-content"
+                  data-visible={tvArtwork.captionVisible ? "" : undefined}
+                >
+                  <span className="tv-art-title">{title}</span>
+                  <span className="tv-art-artist">{artist}</span>
+                  <span className="tv-art-status">
+                    {liveIndicator ||
+                      (showTrackProgress && duration != null && (
+                        <span className="tv-art-progress">
+                          <span>{formatPlaybackTime(boundedPosition)}</span>
+                          <span className="mobile-progress-track">
+                            <span
+                              className="mobile-progress-fill"
+                              style={{ width: `${progressPercent}%` }}
+                            />
+                          </span>
+                          <span>{formatPlaybackTime(duration)}</span>
+                        </span>
+                      ))}
+                  </span>
+                </span>
+              </span>
+            )}
           </ArtworkFrame>
-          <div className="mobile-track">
+          <div className="mobile-track" inert={tvArtworkActive || undefined}>
             {artist && <ScrollingLine className="mobile-artist-line">{artist}</ScrollingLine>}
             <ScrollingLine className="mobile-title-line">{title}</ScrollingLine>
             {album && !isRadio && <span className="mobile-album-line">{album}</span>}
@@ -2006,7 +2058,7 @@ export function MobileApp({ television = false }: { television?: boolean }): Rea
               <small className="mobile-swipe-hint">Swipe artwork to change station</small>
             ) : null}
           </div>
-          <div className="mobile-transport">
+          <div className="mobile-transport" inert={tvArtworkActive || undefined}>
             <button
               className="mobile-skip"
               aria-label="Previous station or track"
@@ -2331,6 +2383,8 @@ export function MobileApp({ television = false }: { television?: boolean }): Rea
           {usbPath.length > 1 && usbNodes.some(isAudioTrack) && (
             <button
               className="mobile-play-album"
+              data-tv-start={television ? "" : undefined}
+              data-tv-focus={television ? "usb-play-album" : undefined}
               onClick={() => void playAlbum()}
               disabled={!!playingUsbId}
             >
@@ -2491,7 +2545,10 @@ export function MobileApp({ television = false }: { television?: boolean }): Rea
         </section>
       )}
 
-      <footer className={`mobile-status ${connected ? "is-connected" : ""}`}>
+      <footer
+        className={`mobile-status ${connected ? "is-connected" : ""}`}
+        inert={tvArtworkActive || undefined}
+      >
         <span className="mobile-status-dot" />
         <span>
           {connected
@@ -2510,23 +2567,36 @@ export function MobileApp({ television = false }: { television?: boolean }): Rea
         {(connecting || scanning) && <LoaderCircle className="mobile-spinner" size={16} />}
       </footer>
 
-      <nav className="mobile-nav" aria-label="Main navigation">
+      <nav className="mobile-nav" aria-label="Main navigation" inert={tvArtworkActive || undefined}>
         <button
           className={page === "now-playing" ? "active" : ""}
+          data-tv-focus={television && page === "now-playing" ? "tab/playing" : undefined}
           onClick={() => setPage("now-playing")}
         >
           <Disc3 size={19} />
           <span>Playing</span>
         </button>
-        <button className={page === "queue" ? "active" : ""} onClick={() => setPage("queue")}>
+        <button
+          className={page === "queue" ? "active" : ""}
+          data-tv-focus={television && page === "now-playing" ? "tab/queue" : undefined}
+          onClick={() => setPage("queue")}
+        >
           <AudioLines size={19} />
           <span>Queue</span>
         </button>
-        <button className={page === "presets" ? "active" : ""} onClick={() => setPage("presets")}>
+        <button
+          className={page === "presets" ? "active" : ""}
+          data-tv-focus={television && page === "now-playing" ? "tab/presets" : undefined}
+          onClick={() => setPage("presets")}
+        >
           <Radio size={19} />
           <span>Presets</span>
         </button>
-        <button className={page === "usb" ? "active" : ""} onClick={() => setPage("usb")}>
+        <button
+          className={page === "usb" ? "active" : ""}
+          data-tv-focus={television && page === "now-playing" ? "tab/usb" : undefined}
+          onClick={() => setPage("usb")}
+        >
           <Library size={19} />
           <span>USB library</span>
         </button>

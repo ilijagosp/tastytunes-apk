@@ -3,6 +3,10 @@ import { playbackKind, requestPlayback, type PlaybackSnapshot } from "./playback
 
 afterEach(() => vi.useRealTimers());
 
+it.each(["MEDIA_PLAYER", "Media Player"])("recognizes %s as USB library playback", (source) => {
+  expect(playbackKind(source, "punnet")).toBe("usb-library");
+});
+
 describe("Android playback requests", () => {
   function streamer(initial: PlaybackSnapshot) {
     let snapshot: PlaybackSnapshot | null = initial;

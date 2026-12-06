@@ -11,7 +11,8 @@ export type PlaybackSnapshot = {
 export function playbackKind(...sources: Array<string | null | undefined>): PlaybackKind {
   const value = sources.filter(Boolean).join(" ");
   if (/tidal/i.test(value)) return "tidal-connect";
-  if (/\b(?:usb|upnp|music library|local music|media_player)\b/i.test(value)) return "usb-library";
+  if (/\b(?:usb|upnp|music library|local music|media[_ ]player)\b/i.test(value))
+    return "usb-library";
   if (/\b(?:ir|radio)\b/i.test(value)) return "radio";
   return value ? "other" : "unknown";
 }

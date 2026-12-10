@@ -750,7 +750,8 @@ input {
   font-size: 10px;
 }
 .mobile-preset,
-.mobile-usb-row {
+.mobile-usb-row,
+.tv-shell .mobile-preset-row {
   display: flex;
   align-items: center;
   gap: 12px;
@@ -829,7 +830,8 @@ input {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.mobile-usb-row {
+.mobile-usb-row,
+.tv-shell .mobile-preset-row {
   padding-right: 7px;
 }
 .mobile-usb-section-title {
@@ -862,12 +864,15 @@ input {
   font-size: 12px;
   line-height: 1.5;
 }
-.mobile-favorite-toggle {
+.mobile-favorite-toggle,
+.tv-shell .mobile-preset-options {
   display: grid;
   width: 38px;
   height: 38px;
   flex: 0 0 38px;
   place-items: center;
+}
+.mobile-favorite-toggle {
   border: 1px solid #37342e;
   border-radius: 50%;
   color: #8d877b;
@@ -883,7 +888,8 @@ input {
 .mobile-usb-main:disabled {
   cursor: default;
 }
-.mobile-usb-main {
+.mobile-usb-main,
+.tv-shell .mobile-preset-row .mobile-preset {
   display: flex;
   flex: 1;
   align-items: center;

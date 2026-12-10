@@ -1,20 +1,22 @@
 # TastyTunes for Android
 
-TastyTunes for Android controls Cambridge Audio StreamMagic players over your home network. One APK supports **Android phones, Android TV, and Google TV**. Version 0.13.16 was tested on a **Samsung Galaxy S23+** and a **Sony Bravia Android TV** with a **Cambridge Audio AXN10**.
+TastyTunes for Android controls Cambridge Audio StreamMagic players over your home network. One APK supports **Android phones, Android TV, and Google TV**. Version 0.13.17 was tested on a **Samsung Galaxy S23+** and a **Sony Bravia Android TV** with a **Cambridge Audio AXN10**.
 
 The `android` branch contains the Android port, based on [TastyTunes desktop 0.12.0](https://github.com/mjoblin/tastytunes/commit/6157e8e2192f95bd277f5cd17b5be60d7f24cb00). See the [desktop README](README.desktop.md) for the original app.
 
 ## Install and connect
 
-**[Download the 0.13.16 APK](https://github.com/ilijagosp/tastytunes-apk/releases/download/android-v0.13.16/tastytunes-v0.13.16-2026-12-06.apk)** · [Release notes and checksum](https://github.com/ilijagosp/tastytunes-apk/releases/tag/android-v0.13.16)
+**[Download the 0.13.17 APK](https://github.com/ilijagosp/tastytunes-apk/releases/download/android-v0.13.17/tastytunes-v0.13.17-2026-12-10.apk)** · [Release notes and checksum](https://github.com/ilijagosp/tastytunes-apk/releases/tag/android-v0.13.17)
 
 **Android phone.** Open the downloaded APK and tap **Install**. If Android asks, allow the app that opened the file to install apps. Allow notifications if you want to use the phone’s media controls.
 
 **Android TV or Google TV.** Connect your TV to your computer using Android Debug Bridge (ADB). From the folder containing the downloaded APK, run the command below. Then open TastyTunes from the TV’s Apps screen. [Android’s ADB setup and installation guide](https://developer.android.com/tools/adb)
 
 ```sh
-adb install -r tastytunes-v0.13.16-2026-12-06.apk
+adb install -r tastytunes-v0.13.17-2026-12-10.apk
 ```
+
+The cream-and-gold **tt** logo appears briefly on a charcoal background at startup.
 
 Connect your phone or TV to the same home network as the streamer. TastyTunes can discover the streamer automatically. To connect by IP, open **Settings** using the sliders icon.
 
@@ -33,6 +35,7 @@ To build from source, see [Build the Android APK](#build-the-android-apk).
 The landscape Now Playing screen shows cover art alongside the track details and playback controls. Radio shows a **LIVE** badge. USB and TIDAL Connect show track progress when the streamer supplies timing.
 
 - **Up and Down** move between rows in the Queue, Presets, and USB Library.
+- In Presets and the USB Library, a rounded gold outline follows the entire focused card. Press **OK** on the card to play the preset or open the folder.
 - **Right** moves to the action on the same row, such as the star, Play, or preset options. **Left** returns to the row. **OK** activates the highlighted control.
 - **Play Album** is the default selection in a USB album. Press **Down** from it to select the first track.
 - **Back** closes a preset menu and returns focus to its options button. In USB folders, it returns to the previous location and restores focus and scroll position. At the top level of a list, Back returns focus to the tab bar.

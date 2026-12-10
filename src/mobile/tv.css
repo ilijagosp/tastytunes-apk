@@ -412,20 +412,38 @@
   outline-offset: -2px;
 }
 
-.tv-shell .mobile-usb-row {
+.tv-shell .mobile-preset-list {
+  border: 0;
+  background: transparent;
+}
+
+.tv-shell .mobile-preset-entry {
+  background: transparent;
+}
+
+.tv-shell .mobile-preset-entry + .mobile-preset-entry {
+  border-top: 0;
+}
+
+.tv-shell .mobile-preset-row .mobile-preset {
+  min-height: 0;
+  padding: 0;
+}
+
+.tv-shell :is(.mobile-usb-row, .mobile-preset-row) {
   position: relative;
 }
 
-.tv-shell .mobile-usb-main {
+.tv-shell :is(.mobile-usb-main, .mobile-preset) {
   border-radius: inherit;
 }
 
-.tv-shell .mobile-usb-main:focus {
+.tv-shell :is(.mobile-usb-main, .mobile-preset):focus {
   outline: none;
 }
 
 /* The focused button paints the ring on the card without changing its size. */
-.tv-shell .mobile-usb-main:focus::after {
+.tv-shell :is(.mobile-usb-main, .mobile-preset):focus::after {
   position: absolute;
   inset: -1px;
   border-radius: inherit;

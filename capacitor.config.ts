@@ -6,6 +6,7 @@ const config: CapacitorConfig = {
   webDir: "www",
   android: {
     allowMixedContent: true,
+    backgroundColor: "#141311",
   },
   plugins: {
     CapacitorHttp: {

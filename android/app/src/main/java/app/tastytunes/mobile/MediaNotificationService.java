@@ -372,6 +372,7 @@ public final class MediaNotificationService extends Service {
                         artwork = null;
                         artworkRequestId++;
                         artworkLookupGeneration++;
+                        artworkLookupKey = "";
                         getSharedPreferences("tastytunes_media", MODE_PRIVATE).edit()
                             .remove(PREF_ARTWORK_URL)
                             .remove(PREF_ARTWORK_TRACK_KEY)
@@ -389,6 +390,10 @@ public final class MediaNotificationService extends Service {
                     scheduleTrackArtworkLookup();
                 }
             } else if ("/zone/now_playing".equals(path)) {
+                JSONObject source = data.optJSONObject("source");
+                playbackSource = source == null ? "" : source.optString("id") + " " + source.optString("name");
+                notePlayback();
+                if (source != null && station.isEmpty()) station = source.optString("name", "");
                 JSONObject display = data.optJSONObject("display");
                 if (display != null) {
                     displayLine1 = display.optString("line1", displayLine1);
@@ -401,10 +406,6 @@ public final class MediaNotificationService extends Service {
                     setArtworkUrl(display.optString("art_url", ""));
                     scheduleTrackArtworkLookup();
                 }
-                JSONObject source = data.optJSONObject("source");
-                playbackSource = source == null ? "" : source.optString("id") + " " + source.optString("name");
-                notePlayback();
-                if (source != null && station.isEmpty()) station = source.optString("name", "");
             } else if ("/presets/list".equals(path)) {
                 JSONArray presets = data.optJSONArray("presets");
                 if (presets != null) {
@@ -539,14 +540,16 @@ public final class MediaNotificationService extends Service {
         final long started = SystemClock.elapsedRealtime();
         client.dispatcher().executorService().execute(() -> {
             HttpURLConnection connection = null;
-            Bitmap bitmap = null;
+            Bitmap bitmap = AxnMediaPlugin.getVerifiedRadioCover(url);
             try {
-                connection = (HttpURLConnection) new URL(url).openConnection();
-                connection.setConnectTimeout(5000);
-                connection.setReadTimeout(5000);
-                connection.setInstanceFollowRedirects(true);
-                try (InputStream input = connection.getInputStream()) {
-                    bitmap = BitmapFactory.decodeStream(input);
+                if (bitmap == null) {
+                    connection = (HttpURLConnection) new URL(url).openConnection();
+                    connection.setConnectTimeout(5000);
+                    connection.setReadTimeout(5000);
+                    connection.setInstanceFollowRedirects(true);
+                    try (InputStream input = connection.getInputStream()) {
+                        bitmap = BitmapFactory.decodeStream(input);
+                    }
                 }
             } catch (Exception ignored) {
                 // Artwork is optional; the title and controls remain available.
@@ -577,8 +580,8 @@ public final class MediaNotificationService extends Service {
         String queryArtist = metadataArtist.trim();
         String queryTitle = metadataTitle.trim();
         String queryAlbum = !displayLine3.trim().isEmpty() ? displayLine3.trim() : metadataAlbum.trim();
-        String queryStation = station.trim();
-        boolean isRadio = !queryStation.isEmpty() || radioId >= 0;
+        boolean isRadio = "radio".equals(playbackKind) || ("unknown".equals(playbackKind) && radioId >= 0);
+        String queryStation = isRadio ? station.trim() : "";
         if (isRadio) queryAlbum = "";
         String[] pair = splitTrackPair(displayLine2);
         if (pair == null) pair = splitTrackPair(displayLine1);
@@ -588,10 +591,13 @@ public final class MediaNotificationService extends Service {
         String parsedTitle = pair == null ? "" : pair[1];
         if (isRadio) {
             boolean metadataArtistIsStation = queryArtist.equalsIgnoreCase(queryStation);
-            String radioArtist = !queryArtist.isEmpty() && !queryArtist.contains(" - ")
-                && !metadataArtistIsStation ? queryArtist : parsedArtist;
+            boolean hasSeparateArtist = !queryArtist.isEmpty() && !queryArtist.contains(" - ")
+                && !metadataArtistIsStation;
+            String[] titlePair = splitTrackPair(queryTitle);
+            String radioArtist = hasSeparateArtist ? queryArtist : parsedArtist;
             String separateTitle = !queryTitle.isEmpty() && !queryTitle.equalsIgnoreCase(queryStation)
-                && splitTrackPair(queryTitle) == null ? queryTitle : "";
+                && (titlePair == null || (hasSeparateArtist && !titlePair[0].equalsIgnoreCase(queryArtist)))
+                ? queryTitle : "";
             queryTitle = !separateTitle.isEmpty()
                 ? separateTitle
                 : !parsedTitle.isEmpty()
@@ -607,7 +613,7 @@ public final class MediaNotificationService extends Service {
         boolean radioParadise = queryStation.toLowerCase(Locale.ROOT).contains("radio paradise");
         if ((queryArtist.isEmpty() || queryTitle.isEmpty()) && !radioParadise) return;
 
-        String key = (queryArtist + "\u0000" + queryAlbum + "\u0000" + queryTitle + "\u0000" + queryStation)
+        String key = (queryArtist + "\u0000" + queryAlbum + "\u0000" + queryTitle + "\u0000" + queryStation + "\u0000" + isRadio)
             .toLowerCase(Locale.ROOT);
         if (key.equals(artworkLookupKey)) return;
         artworkLookupKey = key;
@@ -620,8 +626,8 @@ public final class MediaNotificationService extends Service {
         artworkLookupTask = () -> client.dispatcher().executorService().execute(() -> {
             long started = SystemClock.elapsedRealtime();
             try {
-                AxnMediaPlugin.ArtworkResult result = AxnMediaPlugin.lookupArtworkForNotification(
-                    lookupArtist, lookupAlbum, lookupTitle, lookupStation
+                AxnMediaPlugin.ArtworkResult result = AxnMediaPlugin.resolveArtwork(
+                    lookupArtist, lookupAlbum, lookupTitle, lookupStation, isRadio, false
                 );
                 boolean found = !TextUtils.isEmpty(result.url);
                 int elapsed = (int) (SystemClock.elapsedRealtime() - started);

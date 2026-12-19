@@ -1505,14 +1505,15 @@ export function MobileApp({ television = false }: { television?: boolean }): Rea
   const parsedTitle = trackPair?.[1] ?? "";
   const artistField = metadata?.artist?.trim() ?? "";
   const artistFieldIsStation = artistField.toLowerCase() === radioName.toLowerCase();
-  const radioArtist =
-    artistField && !artistField.includes(" - ") && !artistFieldIsStation
-      ? artistField
-      : parsedArtist;
+  const hasSeparateRadioArtist =
+    !!artistField && !artistField.includes(" - ") && !artistFieldIsStation;
+  const radioArtist = hasSeparateRadioArtist ? artistField : parsedArtist;
+  const stationTitlePair = splitArtistAndTitle(stationTitle);
   const separateRadioTitle =
     stationTitle &&
     stationTitle.toLowerCase() !== radioName.toLowerCase() &&
-    !splitArtistAndTitle(stationTitle)
+    (!stationTitlePair ||
+      (hasSeparateRadioArtist && stationTitlePair[0].toLowerCase() !== artistField.toLowerCase()))
       ? stationTitle
       : "";
   const baseTitle = playerResyncing
@@ -1612,6 +1613,7 @@ export function MobileApp({ television = false }: { television?: boolean }): Rea
             album: isRadio ? "" : baseAlbum,
             title: baseTitle,
             station: artworkStationForLookup,
+            radio: isRadio,
             forceRefresh: manualArtworkRetry,
           })
           .then(
@@ -1654,6 +1656,7 @@ export function MobileApp({ television = false }: { television?: boolean }): Rea
           artist: baseArtist,
           album: isRadio ? "" : baseAlbum,
           title: baseTitle,
+          radio: isRadio,
         })
         .then(({ url, dataUrl, source }) => {
           if (!live || !url) return;

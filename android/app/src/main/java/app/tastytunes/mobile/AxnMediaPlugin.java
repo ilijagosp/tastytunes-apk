@@ -7,8 +7,10 @@ import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.content.res.Configuration;
 import android.graphics.Bitmap;
+import android.graphics.BitmapFactory;
 import android.os.Build;
 import android.util.Base64;
+import android.util.LruCache;
 import androidx.core.content.ContextCompat;
 import com.getcapacitor.JSObject;
 import com.getcapacitor.PermissionState;
@@ -19,14 +21,18 @@ import com.getcapacitor.annotation.CapacitorPlugin;
 import com.getcapacitor.annotation.Permission;
 import com.getcapacitor.annotation.PermissionCallback;
 import java.io.ByteArrayOutputStream;
+import java.io.IOException;
 import java.io.InputStream;
 import java.net.HttpURLConnection;
 import java.net.URL;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.text.Normalizer;
+import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
@@ -41,7 +47,8 @@ import org.json.JSONObject;
 )
 public class AxnMediaPlugin extends Plugin {
     private static long lastMusicBrainzRequestAt = 0;
-    private static final Map<String, String[]> artworkLookupCache = new HashMap<>();
+    private static final Map<String, ArtworkResult> artworkLookupCache = new HashMap<>();
+    private static final LruCache<String, Bitmap> verifiedRadioCovers = new LruCache<>(4);
     private volatile String diagnosticsPreview;
 
     @PluginMethod
@@ -147,26 +154,11 @@ public class AxnMediaPlugin extends Plugin {
         String url = expectedKey.equals(currentKey)
             ? preferences.getString(MediaNotificationService.PREF_ARTWORK_URL, "")
             : "";
+        Bitmap bitmap = url.isEmpty() ? null : MediaNotificationService.getOnlineArtworkBitmap(url);
+        if (call.getBoolean("radio", false) && bitmap == null) url = "";
         result.put("url", url);
         if (!url.isEmpty()) result.put("source", onlineArtworkSource(url));
-        Bitmap bitmap = url.isEmpty() ? null : MediaNotificationService.getOnlineArtworkBitmap(url);
-        if (bitmap != null) {
-            int longestSide = Math.max(bitmap.getWidth(), bitmap.getHeight());
-            Bitmap exportBitmap = bitmap;
-            if (longestSide > 512) {
-                float scale = 512f / longestSide;
-                exportBitmap = Bitmap.createScaledBitmap(
-                    bitmap,
-                    Math.max(1, Math.round(bitmap.getWidth() * scale)),
-                    Math.max(1, Math.round(bitmap.getHeight() * scale)),
-                    true
-                );
-            }
-            ByteArrayOutputStream bytes = new ByteArrayOutputStream();
-            if (exportBitmap.compress(Bitmap.CompressFormat.JPEG, 88, bytes)) {
-                result.put("dataUrl", "data:image/jpeg;base64," + Base64.encodeToString(bytes.toByteArray(), Base64.NO_WRAP));
-            }
-        }
+        if (bitmap != null) result.put("dataUrl", bitmapDataUrl(bitmap));
         call.resolve(result);
     }
 
@@ -178,37 +170,97 @@ public class AxnMediaPlugin extends Plugin {
             return;
         }
         new Thread(() -> {
-            HttpURLConnection connection = null;
             try {
-                connection = (HttpURLConnection) new URL(address).openConnection();
-                connection.setConnectTimeout(7000);
-                connection.setReadTimeout(7000);
-                connection.setInstanceFollowRedirects(true);
-                connection.setRequestProperty("Accept", "image/*");
-                if (connection.getResponseCode() < 200 || connection.getResponseCode() >= 300)
-                    throw new java.io.IOException("Artwork request failed");
-                String mime = connection.getContentType();
-                if (mime == null || !mime.toLowerCase().startsWith("image/")) mime = "image/jpeg";
-                ByteArrayOutputStream bytes = new ByteArrayOutputStream();
-                byte[] buffer = new byte[8192];
-                int total = 0;
-                try (InputStream input = connection.getInputStream()) {
-                    int read;
-                    while ((read = input.read(buffer)) != -1) {
-                        total += read;
-                        if (total > 8 * 1024 * 1024) throw new java.io.IOException("Artwork is too large");
-                        bytes.write(buffer, 0, read);
-                    }
-                }
+                Bitmap verified = getVerifiedRadioCover(address);
                 JSObject result = new JSObject();
-                result.put("dataUrl", "data:" + mime + ";base64," + Base64.encodeToString(bytes.toByteArray(), Base64.NO_WRAP));
+                if (verified != null) {
+                    result.put("dataUrl", bitmapDataUrl(verified));
+                } else {
+                    ArtworkDownload downloaded = downloadArtwork(address, 7000);
+                    result.put("dataUrl", "data:" + downloaded.mime + ";base64,"
+                        + Base64.encodeToString(downloaded.bytes, Base64.NO_WRAP));
+                }
                 call.resolve(result);
             } catch (Exception error) {
                 call.reject("Artwork could not be loaded", error);
-            } finally {
-                if (connection != null) connection.disconnect();
             }
         }, "TastyTunes-artwork").start();
+    }
+
+    private static String bitmapDataUrl(Bitmap bitmap) {
+        int longestSide = Math.max(bitmap.getWidth(), bitmap.getHeight());
+        if (longestSide > 512) {
+            float scale = 512f / longestSide;
+            bitmap = Bitmap.createScaledBitmap(bitmap, Math.max(1, Math.round(bitmap.getWidth() * scale)),
+                Math.max(1, Math.round(bitmap.getHeight() * scale)), true);
+        }
+        ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+        bitmap.compress(Bitmap.CompressFormat.JPEG, 88, bytes);
+        return "data:image/jpeg;base64," + Base64.encodeToString(bytes.toByteArray(), Base64.NO_WRAP);
+    }
+
+    private static ArtworkDownload downloadArtwork(String address, int timeoutMs) throws IOException {
+        if (!(address.startsWith("http://") || address.startsWith("https://"))) {
+            throw new IOException("Artwork URL must use HTTP or HTTPS");
+        }
+        HttpURLConnection connection = (HttpURLConnection) new URL(address).openConnection();
+        connection.setConnectTimeout(timeoutMs);
+        connection.setReadTimeout(timeoutMs);
+        connection.setInstanceFollowRedirects(true);
+        connection.setRequestProperty("Accept", "image/*");
+        try {
+            int status = connection.getResponseCode();
+            if (status < 200 || status >= 300) throw new IOException("Artwork request failed");
+            String mime = connection.getContentType();
+            if (mime == null || !mime.toLowerCase(Locale.ROOT).startsWith("image/")) mime = "image/jpeg";
+            ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+            byte[] buffer = new byte[8192];
+            try (InputStream input = connection.getInputStream()) {
+                for (int read; (read = input.read(buffer)) != -1;) {
+                    if (bytes.size() + read > 8 * 1024 * 1024) throw new IOException("Artwork is too large");
+                    bytes.write(buffer, 0, read);
+                }
+            }
+            return new ArtworkDownload(mime, bytes.toByteArray());
+        } finally {
+            connection.disconnect();
+        }
+    }
+
+    private static final class ArtworkDownload {
+        final String mime;
+        final byte[] bytes;
+
+        ArtworkDownload(String mime, byte[] bytes) {
+            this.mime = mime;
+            this.bytes = bytes;
+        }
+    }
+
+    static Bitmap getVerifiedRadioCover(String url) {
+        return verifiedRadioCovers.get(url);
+    }
+
+    private static boolean verifyRadioCover(String url, Set<String> checkedCovers) {
+        if (url.isEmpty() || !checkedCovers.add(url)) return false;
+        if (getVerifiedRadioCover(url) != null) return true;
+        try {
+            byte[] bytes = downloadArtwork(url, 3000).bytes;
+            BitmapFactory.Options options = new BitmapFactory.Options();
+            options.inJustDecodeBounds = true;
+            BitmapFactory.decodeByteArray(bytes, 0, bytes.length, options);
+            int longestSide = Math.max(options.outWidth, options.outHeight);
+            if (longestSide <= 0) return false;
+            options.inJustDecodeBounds = false;
+            options.inSampleSize = 1;
+            while (longestSide / options.inSampleSize > 1024) options.inSampleSize *= 2;
+            Bitmap bitmap = BitmapFactory.decodeByteArray(bytes, 0, bytes.length, options);
+            if (bitmap == null) return false;
+            verifiedRadioCovers.put(url, bitmap);
+            return true;
+        } catch (IOException | RuntimeException ignored) {
+            return false;
+        }
     }
 
     @PluginMethod
@@ -217,174 +269,59 @@ public class AxnMediaPlugin extends Plugin {
         String album = call.getString("album", "").trim();
         String title = call.getString("title", "").trim();
         String station = call.getString("station", "").trim();
+        boolean radio = call.getBoolean("radio", !station.isEmpty());
         boolean forceRefresh = call.getBoolean("forceRefresh", false);
-        String cacheKey = (artist + "\u0000" + album + "\u0000" + title + "\u0000" + station).toLowerCase(Locale.ROOT);
         new Thread(() -> {
-            synchronized (artworkLookupCache) {
-                if (forceRefresh) artworkLookupCache.remove(cacheKey);
-                String[] cached = artworkLookupCache.get(cacheKey);
-                if (cached != null) {
-                    JSObject result = new JSObject();
-                    result.put("url", cached[0]);
-                    result.put("source", onlineArtworkSource(cached[0]));
-                    result.put("artist", cached[1]);
-                    result.put("title", cached[2]);
-                    result.put("album", cached[3]);
-                    call.resolve(result);
-                    return;
-                }
-            }
-            String found = "";
-            String matchedArtist = "";
-            String matchedTitle = "";
-            String matchedAlbum = "";
-            // Run each provider independently: a timeout from one catalogue must not
-            // prevent the artist-image fallback or another source from being tried.
-            if (station.toLowerCase(Locale.ROOT).contains("radio paradise")) {
-                try {
-                    int channel = radioParadiseChannel(station);
-                    JSONObject live = getJson("https://api.radioparadise.com/api/now_playing?chan=" + channel, false);
-                    String liveArtist = live.optString("artist", "").trim();
-                    String liveTitle = live.optString("title", "").trim();
-                    if (artist.isEmpty() || title.isEmpty()
-                        || trackMatchScore(artist, title, liveArtist, liveTitle) >= 1.55
-                        || trackMatchScore(title, artist, liveArtist, liveTitle) >= 1.55) {
-                        found = live.optString("cover", "");
-                        if (found.isEmpty()) found = live.optString("cover_med", "");
-                        if (found.isEmpty()) found = live.optString("cover_url", "");
-                        matchedArtist = liveArtist;
-                        matchedTitle = liveTitle;
-                        matchedAlbum = live.optString("album", "");
-                    }
-                } catch (Exception ignored) {
-                    // Continue with catalogue lookups if the station feed is unavailable.
-                }
-            }
-
-            // Prefer a store result only when BOTH the credited artist and song title match.
-            if (found.isEmpty()) {
-                try {
-                    JSONObject song = findItunesTrack(artist, title);
-                    if (song != null) {
-                        found = largerArtwork(song.optString("artworkUrl100", ""));
-                        matchedArtist = song.optString("artistName", "");
-                        matchedTitle = song.optString("trackName", "");
-                        matchedAlbum = song.optString("collectionName", "");
-                    }
-                } catch (Exception ignored) {
-                    // Keep trying other providers.
-                }
-            }
-
-            // Album metadata is an independent exact lookup when no track result has artwork.
-            if (found.isEmpty() && !artist.isEmpty() && !album.isEmpty()) {
-                try {
-                    JSONObject albumResult = findItunesAlbum(artist, album);
-                    if (albumResult != null) {
-                        found = largerArtwork(albumResult.optString("artworkUrl100", ""));
-                        matchedArtist = albumResult.optString("artistName", "");
-                        matchedAlbum = albumResult.optString("collectionName", "");
-                    }
-                } catch (Exception ignored) {
-                    // Keep trying other providers.
-                }
-            }
-
-            // When a radio feed has no album field, resolve the recording to an exact
-            // MusicBrainz release before falling back to an artist portrait.
-            if (found.isEmpty() && album.isEmpty() && !artist.isEmpty() && !title.isEmpty()) {
-                try {
-                    found = findMusicBrainzTrackCover(artist, title);
-                } catch (Exception ignored) {
-                    // Keep trying the artist-image provider.
-                }
-            }
-
-            // MusicBrainz/CAA is a strict album-name fallback; never take a first fuzzy result.
-            if (found.isEmpty() && !artist.isEmpty() && !album.isEmpty()) {
-                try {
-                    String releaseGroup = exactReleaseGroup(artist, album);
-                    if (!releaseGroup.isEmpty()) {
-                        String cover = "https://coverartarchive.org/release-group/" + releaseGroup + "/front-500";
-                        if (isImage(cover)) found = cover;
-                    }
-                } catch (Exception ignored) {
-                    // Keep trying the artist-image provider.
-                }
-            }
-
-            // Last online fallback: a verified artist portrait, then the UI's station-logo/vinyl fallback.
-            String artistForImage = matchedArtist.isEmpty() ? artist : matchedArtist;
-            if (found.isEmpty() && !artistForImage.isEmpty()) {
-                try {
-                    found = artistImage(artistForImage);
-                } catch (Exception ignored) {
-                    // A missing API answer should leave the UI fallback visible.
-                }
-            }
+            ArtworkResult artwork = resolveArtwork(artist, album, title, station, radio, forceRefresh);
             JSObject result = new JSObject();
-            result.put("url", found);
-            if (!found.isEmpty()) result.put("source", onlineArtworkSource(found));
-            result.put("artist", matchedArtist);
-            result.put("title", matchedTitle);
-            result.put("album", matchedAlbum);
-            // Cache successful artwork only. A temporary API outage must not poison
-            // this track's result for the rest of the app process.
-            if (!found.isEmpty()) {
-                synchronized (artworkLookupCache) {
-                    if (artworkLookupCache.size() >= 128) artworkLookupCache.clear();
-                    artworkLookupCache.put(cacheKey, new String[] { found, matchedArtist, matchedTitle, matchedAlbum });
-                }
-            }
+            result.put("url", artwork.url);
+            if (!artwork.url.isEmpty()) result.put("source", onlineArtworkSource(artwork.url));
+            result.put("artist", artwork.artist);
+            result.put("title", artwork.title);
+            result.put("album", artwork.album);
             call.resolve(result);
         }, "TastyTunes-art-lookup").start();
     }
 
-    static ArtworkResult lookupArtworkForNotification(String artist, String album, String title, String station)
-        throws Exception {
-        String cacheKey = (artist + "\u0000" + album + "\u0000" + title + "\u0000" + station)
+    static ArtworkResult resolveArtwork(
+        String artist, String album, String title, String station, boolean radio, boolean forceRefresh
+    ) {
+        String cacheKey = (artist + "\u0000" + album + "\u0000" + title + "\u0000" + station + "\u0000" + radio)
             .toLowerCase(Locale.ROOT);
         synchronized (artworkLookupCache) {
-            String[] cached = artworkLookupCache.get(cacheKey);
-            if (cached != null) return new ArtworkResult(cached[0], cached[1], cached[2], cached[3]);
+            ArtworkResult cached = forceRefresh ? artworkLookupCache.remove(cacheKey) : artworkLookupCache.get(cacheKey);
+            if (!forceRefresh && cached != null && (!radio || getVerifiedRadioCover(cached.url) != null)) {
+                return cached;
+            }
+            if (forceRefresh && cached != null && radio) verifiedRadioCovers.remove(cached.url);
         }
+        ArtworkResult result = radio ? findRadioArtwork(artist, title, station) : findArtwork(artist, album, title);
+        // Cache verified radio covers and successful non-radio lookups. Artist portraits
+        // can be shown immediately, but a new lookup may find the actual cover later.
+        if (!result.url.isEmpty() && (!radio || getVerifiedRadioCover(result.url) != null)) {
+            synchronized (artworkLookupCache) {
+                if (artworkLookupCache.size() >= 128) artworkLookupCache.clear();
+                artworkLookupCache.put(cacheKey, result);
+            }
+        }
+        return result;
+    }
+
+    private static ArtworkResult findArtwork(String artist, String album, String title) {
         String found = "";
         String matchedArtist = "";
         String matchedTitle = "";
         String matchedAlbum = "";
-        if (station.toLowerCase(Locale.ROOT).contains("radio paradise")) {
-            try {
-                JSONObject live = getJson(
-                    "https://api.radioparadise.com/api/now_playing?chan=" + radioParadiseChannel(station), false
-                );
-                String liveArtist = live.optString("artist", "").trim();
-                String liveTitle = live.optString("title", "").trim();
-                if (artist.isEmpty() || title.isEmpty()
-                    || trackMatchScore(artist, title, liveArtist, liveTitle) >= 1.55
-                    || trackMatchScore(title, artist, liveArtist, liveTitle) >= 1.55) {
-                    found = live.optString("cover", "");
-                    if (found.isEmpty()) found = live.optString("cover_med", "");
-                    if (found.isEmpty()) found = live.optString("cover_url", "");
-                    matchedArtist = liveArtist;
-                    matchedTitle = liveTitle;
-                    matchedAlbum = live.optString("album", "");
-                }
-            } catch (Exception ignored) {
-                // Continue with the catalogue sources below.
+        try {
+            JSONObject song = findItunesTrack(artist, title);
+            if (song != null) {
+                found = largerArtwork(song.optString("artworkUrl100", ""));
+                matchedArtist = song.optString("artistName", "");
+                matchedTitle = song.optString("trackName", "");
+                matchedAlbum = song.optString("collectionName", "");
             }
-        }
-        if (found.isEmpty()) {
-            try {
-                JSONObject song = findItunesTrack(artist, title);
-                if (song != null) {
-                    found = largerArtwork(song.optString("artworkUrl100", ""));
-                    matchedArtist = song.optString("artistName", "");
-                    matchedTitle = song.optString("trackName", "");
-                    matchedAlbum = song.optString("collectionName", "");
-                }
-            } catch (Exception ignored) {
-                // Continue with album and artist artwork providers.
-            }
+        } catch (Exception ignored) {
+            // Continue with album and artist artwork providers.
         }
         if (found.isEmpty() && !artist.isEmpty() && !album.isEmpty()) {
             try {
@@ -400,7 +337,7 @@ public class AxnMediaPlugin extends Plugin {
         }
         if (found.isEmpty() && album.isEmpty() && !artist.isEmpty() && !title.isEmpty()) {
             try {
-                found = findMusicBrainzTrackCover(artist, title);
+                found = findMusicBrainzTrackCover(artist, title, null);
             } catch (Exception ignored) {
                 // Continue with the artist artwork provider.
             }
@@ -423,14 +360,103 @@ public class AxnMediaPlugin extends Plugin {
                 // Keep the station logo as the notification fallback.
             }
         }
-        ArtworkResult result = new ArtworkResult(found, matchedArtist, matchedTitle, matchedAlbum);
-        if (!found.isEmpty()) {
-            synchronized (artworkLookupCache) {
-                if (artworkLookupCache.size() >= 128) artworkLookupCache.clear();
-                artworkLookupCache.put(cacheKey, new String[] { found, matchedArtist, matchedTitle, matchedAlbum });
+        return new ArtworkResult(found, matchedArtist, matchedTitle, matchedAlbum);
+    }
+
+    private static ArtworkResult findRadioArtwork(String artist, String title, String station) {
+        Set<String> checkedCovers = new HashSet<>();
+        if (station.toLowerCase(Locale.ROOT).contains("radio paradise")) {
+            try {
+                JSONObject live = getJson(
+                    "https://api.radioparadise.com/api/now_playing?chan=" + radioParadiseChannel(station), false
+                );
+                String liveArtist = live.optString("artist").trim();
+                String liveTitle = live.optString("title").trim();
+                boolean trackUnknown = artist.isEmpty() || title.isEmpty() || title.equalsIgnoreCase("Live radio");
+                if (trackUnknown || radioTrackScore(artist, title, liveArtist, liveTitle) > 0) {
+                    for (String key : new String[] { "cover", "cover_med", "cover_url" }) {
+                        String url = live.optString(key);
+                        if (verifyRadioCover(url, checkedCovers)) {
+                            return new ArtworkResult(url, trackUnknown ? liveArtist : "",
+                                trackUnknown ? liveTitle : "", live.optString("album"));
+                        }
+                    }
+                }
+            } catch (Exception ignored) {
+                // Continue with the catalogue sources below.
             }
         }
-        return result;
+        String leadArtist = RadioArtworkMatcher.leadArtist(artist);
+        if (!leadArtist.isEmpty() && !title.isEmpty() && !title.equalsIgnoreCase("Live radio")) {
+            String baseTitle = RadioArtworkMatcher.baseTitle(title);
+            // Search both catalogues for the reported version before trying the base title.
+            String[] titles = title.equals(baseTitle) ? new String[] { title } : new String[] { title, baseTitle };
+            for (String searchTitle : titles) {
+                try {
+                    ArtworkResult result = findRadioItunesCover(artist, leadArtist, searchTitle, checkedCovers);
+                    if (result != null) return result;
+                } catch (Exception ignored) {
+                    // A provider failure should still allow the next verified source.
+                }
+                try {
+                    String cover = findMusicBrainzTrackCover(artist, searchTitle, checkedCovers);
+                    if (!cover.isEmpty()) return new ArtworkResult(cover, "", "", "");
+                } catch (Exception ignored) {
+                    // Continue to the next title or the artist image.
+                }
+            }
+        }
+        String portrait = "";
+        if (!leadArtist.isEmpty()) {
+            try {
+                portrait = artistImage(leadArtist);
+            } catch (Exception ignored) {
+                // Keep the station logo or vinyl placeholder.
+            }
+        }
+        return new ArtworkResult(portrait, "", "", "");
+    }
+
+    private static ArtworkResult findRadioItunesCover(
+        String artist, String leadArtist, String title, Set<String> checkedCovers
+    ) throws Exception {
+        JSONArray items = searchItunes(leadArtist + " " + title, "song").optJSONArray("results");
+        if (items == null) return null;
+        List<JSONObject> candidates = new ArrayList<>();
+        for (int i = 0; i < items.length(); i++) {
+            JSONObject item = items.optJSONObject(i);
+            if (item != null && !item.optString("artworkUrl100").isEmpty()
+                && radioItunesScore(artist, title, item) > 0) candidates.add(item);
+        }
+        Collections.sort(candidates, (left, right) -> {
+            int byMatch = Integer.compare(radioItunesScore(artist, title, right), radioItunesScore(artist, title, left));
+            if (byMatch != 0) return byMatch;
+            return Boolean.compare(left.optString("collectionArtistName").equalsIgnoreCase("Various Artists"),
+                right.optString("collectionArtistName").equalsIgnoreCase("Various Artists"));
+        });
+        int attempts = 0;
+        for (JSONObject item : candidates) {
+            String small = item.optString("artworkUrl100");
+            String large = largerArtwork(small);
+            if (checkedCovers.contains(large) && checkedCovers.contains(small)) continue;
+            if (++attempts > 3) break;
+            String url = verifyRadioCover(large, checkedCovers) ? large
+                : verifyRadioCover(small, checkedCovers) ? small : "";
+            if (!url.isEmpty()) return new ArtworkResult(url, "", "", item.optString("collectionName"));
+        }
+        return null;
+    }
+
+    private static int radioItunesScore(String artist, String title, JSONObject item) {
+        return radioTrackScore(artist, title, item.optString("artistName"), item.optString("trackName"));
+    }
+
+    private static int radioTrackScore(String artist, String title, String foundArtist, String foundTitle) {
+        int artistScore = RadioArtworkMatcher.artistScore(artist, foundArtist);
+        if (artistScore > 0 && RadioArtworkMatcher.titleMatches(title, foundTitle)) return artistScore + 2;
+        // Some stations send the two fields in reverse order.
+        return RadioArtworkMatcher.titleMatches(artist, foundTitle)
+            ? RadioArtworkMatcher.artistScore(title, foundArtist) : 0;
     }
 
     static final class ArtworkResult {
@@ -489,8 +515,11 @@ public class AxnMediaPlugin extends Plugin {
         return best;
     }
 
-    private static String findMusicBrainzTrackCover(String artist, String title) throws Exception {
-        String query = "artist:\"" + artist + "\" AND recording:\"" + title + "\"";
+    private static String findMusicBrainzTrackCover(String artist, String title, Set<String> checkedRadioCovers)
+        throws Exception {
+        boolean radio = checkedRadioCovers != null;
+        String queryArtist = radio ? RadioArtworkMatcher.leadArtist(artist) : artist;
+        String query = "artist:\"" + queryArtist + "\" AND recording:\"" + title + "\"";
         JSONObject response = getJson(
             "https://musicbrainz.org/ws/2/recording/?query=" + enc(query) + "&fmt=json&limit=5",
             true
@@ -501,10 +530,12 @@ public class AxnMediaPlugin extends Plugin {
 
         for (int i = 0; i < recordings.length(); i++) {
             JSONObject recording = recordings.optJSONObject(i);
-            if (recording == null || recording.optInt("score") < 90
-                || textScore(title, recording.optString("title", "")) < 0.90) continue;
+            if (recording == null || recording.optInt("score") < 90) continue;
+            String foundTitle = recording.optString("title", "");
             JSONArray credits = recording.optJSONArray("artist-credit");
-            if (credits == null || artistCreditScore(artist, credits) < 0.84) continue;
+            if (credits == null) continue;
+            if (radio ? !RadioArtworkMatcher.titleMatches(title, foundTitle) || !radioArtistMatches(artist, credits)
+                : textScore(title, foundTitle) < 0.90 || artistCreditScore(artist, credits) < 0.84) continue;
             JSONArray releases = recording.optJSONArray("releases");
             if (releases == null) continue;
 
@@ -513,9 +544,10 @@ public class AxnMediaPlugin extends Plugin {
                 String id = release == null ? "" : release.optString("id", "");
                 if (id.isEmpty()) continue;
                 String cover = "https://coverartarchive.org/release/" + id + "/front-500";
-                if (checkedReleases++ >= 5) return "";
+                if (radio && checkedRadioCovers.contains(cover)) continue;
+                if (checkedReleases++ >= (radio ? 3 : 5)) return "";
                 try {
-                    if (isImage(cover)) return cover;
+                    if (radio ? verifyRadioCover(cover, checkedRadioCovers) : isImage(cover)) return cover;
                 } catch (Exception ignored) {
                     // Try the next exact recording release.
                 }
@@ -565,8 +597,23 @@ public class AxnMediaPlugin extends Plugin {
         return "";
     }
 
-    private static double trackMatchScore(String expectedArtist, String expectedTitle, String foundArtist, String foundTitle) {
-        return textScore(expectedArtist, foundArtist) + textScore(expectedTitle, foundTitle);
+    private static boolean radioArtistMatches(String artist, JSONArray credits) {
+        JSONObject first = credits.optJSONObject(0);
+        if (first == null) return false;
+        if (credits.length() == 1) {
+            JSONObject creditedArtist = first.optJSONObject("artist");
+            return RadioArtworkMatcher.artistScore(artist, first.optString("name")) > 0
+                || (creditedArtist != null && RadioArtworkMatcher.artistScore(artist, creditedArtist.optString("name")) > 0);
+        }
+        StringBuilder creditedNames = new StringBuilder();
+        for (int i = 0; i < credits.length(); i++) {
+            JSONObject credit = credits.optJSONObject(i);
+            if (credit == null) continue;
+            JSONObject creditedArtist = credit.optJSONObject("artist");
+            creditedNames.append(credit.optString("name", creditedArtist == null ? "" : creditedArtist.optString("name")));
+            creditedNames.append(credit.optString("joinphrase"));
+        }
+        return RadioArtworkMatcher.artistScore(artist, creditedNames.toString()) > 0;
     }
 
     private static double textScore(String expected, String actual) {

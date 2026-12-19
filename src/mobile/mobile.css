@@ -488,37 +488,10 @@ input {
   border-radius: 7px;
   background: #191815;
 }
-.mobile-preset-list {
-  gap: 0;
-  margin-top: 9px;
-  overflow: visible;
-  border: 1px solid #37342e;
-  border-radius: 11px;
-  background: #1d1b18;
-}
 .mobile-preset-entry {
   position: relative;
-  background: #1d1b18;
-}
-.mobile-preset-entry + .mobile-preset-entry {
-  border-top: 1px solid #37342e;
-}
-.mobile-preset-row {
-  display: flex;
-  align-items: center;
-  gap: 2px;
-  padding-right: 7px;
-}
-.mobile-preset-row .mobile-preset {
-  flex: 1;
-  min-width: 0;
 }
 .mobile-preset-options {
-  display: grid;
-  width: 36px;
-  height: 42px;
-  flex: 0 0 36px;
-  place-items: center;
   border: 0;
   border-radius: 8px;
   color: #c8c0b1;
@@ -749,26 +722,19 @@ input {
   color: #a7a196;
   font-size: 10px;
 }
-.mobile-preset,
-.mobile-usb-row,
-.tv-shell .mobile-preset-row {
+.mobile-preset-row,
+.mobile-usb-row {
+  position: relative;
   display: flex;
   align-items: center;
   gap: 12px;
   min-height: 66px;
   border: 1px solid #37342e;
   border-radius: 11px;
-  padding: 9px 12px;
+  padding: 9px 7px 9px 12px;
   color: #f3efe6;
   background: #1d1b18;
   text-align: left;
-}
-.mobile-preset {
-  width: auto;
-  min-height: 66px;
-  border: 0;
-  border-radius: 0;
-  background: transparent;
 }
 .mobile-preset > img,
 .mobile-preset-glyph,
@@ -830,10 +796,6 @@ input {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.mobile-usb-row,
-.tv-shell .mobile-preset-row {
-  padding-right: 7px;
-}
 .mobile-usb-section-title {
   margin: 20px 0 8px;
   color: #d8bd7e;
@@ -865,7 +827,7 @@ input {
   line-height: 1.5;
 }
 .mobile-favorite-toggle,
-.tv-shell .mobile-preset-options {
+.mobile-preset-options {
   display: grid;
   width: 38px;
   height: 38px;
@@ -888,8 +850,8 @@ input {
 .mobile-usb-main:disabled {
   cursor: default;
 }
-.mobile-usb-main,
-.tv-shell .mobile-preset-row .mobile-preset {
+.mobile-preset,
+.mobile-usb-main {
   display: flex;
   flex: 1;
   align-items: center;

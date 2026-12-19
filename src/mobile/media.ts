@@ -12,6 +12,7 @@ interface AxnMediaPlugin {
     album: string;
     title: string;
     station: string;
+    radio: boolean;
     forceRefresh?: boolean;
   }): Promise<{
     url: string;
@@ -24,6 +25,7 @@ interface AxnMediaPlugin {
     artist: string;
     album: string;
     title: string;
+    radio: boolean;
   }): Promise<{ url: string; dataUrl?: string; source?: OnlineArtworkSource }>;
   updateNotificationArtwork(options: {
     url: string;

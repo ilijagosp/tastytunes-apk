@@ -1,19 +1,19 @@
 # TastyTunes for Android
 
-TastyTunes for Android controls Cambridge Audio StreamMagic players over your home network. One APK supports **Android phones, Android TV, and Google TV**. Version 0.13.17 was tested on a **Samsung Galaxy S23+** and a **Sony Bravia Android TV** with a **Cambridge Audio AXN10**.
+TastyTunes for Android controls Cambridge Audio StreamMagic players over your home network. One APK supports **Android phones, Android TV, and Google TV**. Version 0.13.18 was tested on a **Samsung Galaxy S23+** and a **Sony Bravia Android TV**.
 
 The `android` branch contains the Android port, based on [TastyTunes desktop 0.12.0](https://github.com/mjoblin/tastytunes/commit/6157e8e2192f95bd277f5cd17b5be60d7f24cb00). See the [desktop README](README.desktop.md) for the original app.
 
 ## Install and connect
 
-**[Download the 0.13.17 APK](https://github.com/ilijagosp/tastytunes-apk/releases/download/android-v0.13.17/tastytunes-v0.13.17-2026-12-10.apk)** · [Release notes and checksum](https://github.com/ilijagosp/tastytunes-apk/releases/tag/android-v0.13.17)
+**[Download the 0.13.18 APK](https://github.com/ilijagosp/tastytunes-apk/releases/download/android-v0.13.18/tastytunes-v0.13.18-2026-12-19.apk)** · [Release notes and checksum](https://github.com/ilijagosp/tastytunes-apk/releases/tag/android-v0.13.18)
 
 **Android phone.** Open the downloaded APK and tap **Install**. If Android asks, allow the app that opened the file to install apps. Allow notifications if you want to use the phone’s media controls.
 
 **Android TV or Google TV.** Connect your TV to your computer using Android Debug Bridge (ADB). From the folder containing the downloaded APK, run the command below. Then open TastyTunes from the TV’s Apps screen. [Android’s ADB setup and installation guide](https://developer.android.com/tools/adb)
 
 ```sh
-adb install -r tastytunes-v0.13.17-2026-12-10.apk
+adb install -r tastytunes-v0.13.18-2026-12-19.apk
 ```
 
 The cream-and-gold **tt** logo appears briefly on a charcoal background at startup.
@@ -26,6 +26,7 @@ To build from source, see [Build the Android APK](#build-the-android-apk).
 
 - Discover your player on the local network, or enter its IP address under the sliders icon.
 - Browse and manage radio presets, browse USB music attached to the player, and view its playback queue.
+- On phones, tap a Presets card to play the station or use its three-dot button to open the options. Presets and USB folders use the same rounded card layout.
 - Use Now Playing and the Android media notification for playback controls and artwork. When TIDAL Connect playback is active, TastyTunes can show and control it.
 - Follow USB track progress on your phone and TV, whichever device started playback, when the streamer supplies timing.
 - Tap Play to wake a reachable player from network standby and request playback.
@@ -66,6 +67,8 @@ These 1920 × 1080 captures show the 0.13.14 interface with sample streamer data
 
 ### Android phone
 
+The Presets screenshots show the earlier phone layout.
+
 | Live radio | TIDAL Connect | USB playback |
 | :---: | :---: | :---: |
 | <img src="./docs/screenshots/now-playing-radio.jpg" width="220" alt="Now Playing with live radio, album art, and audio format details"> | <img src="./docs/screenshots/now-playing-tidal.jpg" width="220" alt="Now Playing with TIDAL Connect and a track progress bar"> | <img src="./docs/screenshots/now-playing-usb.jpg" width="220" alt="Now Playing with a USB track, album art, and FLAC format details"> |
@@ -96,6 +99,8 @@ The Android interface is in `src/mobile/`. Capacitor packages it with the Androi
 ## Artwork and diagnostics
 
 The app talks to the streamer over the local network. For missing artwork, TastyTunes can send track or artist information to public artwork services such as Apple iTunes, MusicBrainz, Cover Art Archive, Wikidata, Wikimedia Commons and Radio Paradise.
+
+For radio on phones, TV, and in the Android media notification, TastyTunes looks for the reported version first. It can retry without labels such as `(New Remixed)` and match featured credits and artist names across more scripts. The station’s title stays on screen. If a matching cover is unavailable or unreadable, TastyTunes checks another verified release before using an artist image or station logo.
 
 For Android troubleshooting, open **Settings → Diagnostics** using the sliders icon. You can preview the report and choose **Copy** or **Share diagnostics**. The app retains up to 50 local events, for up to seven days. The report includes connection and playback status while excluding listening names, USB folder names, network names, IP addresses and artwork URLs. Sharing is initiated by you.
 

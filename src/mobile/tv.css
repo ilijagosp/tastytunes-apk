@@ -412,28 +412,6 @@
   outline-offset: -2px;
 }
 
-.tv-shell .mobile-preset-list {
-  border: 0;
-  background: transparent;
-}
-
-.tv-shell .mobile-preset-entry {
-  background: transparent;
-}
-
-.tv-shell .mobile-preset-entry + .mobile-preset-entry {
-  border-top: 0;
-}
-
-.tv-shell .mobile-preset-row .mobile-preset {
-  min-height: 0;
-  padding: 0;
-}
-
-.tv-shell :is(.mobile-usb-row, .mobile-preset-row) {
-  position: relative;
-}
-
 .tv-shell :is(.mobile-usb-main, .mobile-preset) {
   border-radius: inherit;
 }

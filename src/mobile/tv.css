@@ -319,7 +319,6 @@
 
 .tv-library-plate,
 .tv-library-layers,
-.tv-library-object,
 .tv-library-artwork {
   position: absolute;
   inset: 0;
@@ -330,42 +329,20 @@
   height: 100%;
 }
 
-.tv-library-layers,
-.tv-library-object {
+.tv-library-layers {
   transform-origin: top left;
 }
 
-.tv-library-sleeve-shadow,
-.tv-library-meter-shadow,
-.tv-library-meter-light {
+.tv-library-stand {
   position: absolute;
-  border-radius: 50%;
+  overflow: hidden;
+  /* Blend the two-tier stand and its contact shadow into the fixed room plate. */
+  mask-image: radial-gradient(ellipse closest-side, #000 88%, transparent);
 }
 
-.tv-library-sleeve-shadow {
-  left: 450px;
-  top: 687px;
-  width: 364px;
-  height: 39px;
-  background: radial-gradient(ellipse, #160a03e6, #160a0355 57%, transparent 75%);
-  transform: skewX(-22deg);
-}
-
-.tv-library-meter-shadow {
-  left: 1000px;
-  top: 684px;
-  width: 258px;
-  height: 28px;
-  background: radial-gradient(ellipse, #130b05e0, #130b0550 57%, transparent 75%);
-  transform: skewX(-16deg);
-}
-
-.tv-library-meter-light {
-  left: 1088px;
-  top: 700px;
-  width: 183px;
-  height: 51px;
-  background: radial-gradient(ellipse, #ffa65348, transparent 74%);
+.tv-library-stand img {
+  position: absolute;
+  max-width: none;
 }
 
 .tv-library-artwork img {
@@ -380,7 +357,7 @@
 .tv-library-artwork::after {
   position: absolute;
   inset: 0;
-  background: linear-gradient(130deg, #f6d2a514 18%, transparent 44%, #150d0738 76%);
+  background: linear-gradient(130deg, #f6d2a50a 18%, transparent 48%, #150d0714 84%);
   content: "";
 }
 
@@ -390,42 +367,67 @@
 
 .tv-library-caption {
   position: absolute;
-  top: 79%;
-  left: 31.75%;
-  width: 36.5%;
+  top: 32%;
+  left: 70%;
+  width: 23%;
   font-family: Fraunces, Georgia, serif;
 }
 
 .tv-library-caption .tv-art-caption-content {
-  grid-template-rows: calc(var(--tv-unit) * 2.63) calc(var(--tv-unit) * 2.03) calc(
-      var(--tv-unit) * 3.28
+  grid-template-rows: calc(var(--tv-unit) * 3.53) calc(var(--tv-unit) * 2.01) calc(
+      var(--tv-unit) * 4.28
     );
+  place-items: start;
   gap: 0;
   padding: 0;
-  background: radial-gradient(ellipse at center, #20140ad6, #20140a8a 48%, transparent 75%);
-  color: #f1e4d1;
+  background: none;
+  color: #f3e5cf;
 }
 
 .tv-library-caption .tv-art-title {
-  font-size: calc(var(--tv-unit) * 2.18);
-  font-weight: 400;
+  font-size: calc(var(--tv-unit) * 3.12);
+  font-weight: 500;
+  line-height: 1.13;
+}
+
+.tv-library-caption .tv-art-caption-content[aria-hidden="true"] .tv-art-title > .is-scrolling {
+  animation: none;
 }
 
 .tv-library-caption .tv-art-artist {
-  color: inherit;
-  font-size: calc(var(--tv-unit) * 1.53);
+  color: #d6c7b3;
+  font-size: calc(var(--tv-unit) * 1.62);
+  line-height: 1.24;
 }
 
 .tv-library-caption .tv-art-status {
-  width: 100%;
+  place-items: start;
+  width: calc(var(--tv-unit) * 17);
+  height: calc(var(--tv-unit) * 3.1);
+  margin-top: calc(var(--tv-unit) * 1.18);
+  color: #d6c7b3;
+}
+
+.tv-shell .tv-library-caption .tv-art-status .mobile-live-indicator {
+  border-radius: 0.26em;
+  padding: 0.48em 0.64em;
+  color: #241b12;
+  background: #e8c57e;
+  font:
+    500 calc(var(--tv-unit) * 1.04) / 1 system-ui,
+    sans-serif;
+  letter-spacing: 0.14em;
 }
 
 .tv-library-caption .tv-art-progress {
+  /* The grey wall starts at 67%. End at 97% to match the 3% left inset. */
+  width: calc(var(--tv-unit) * 27);
   grid-template-columns: 1fr 1fr;
-  gap: calc(var(--tv-unit) * 0.26) 0;
-  font-size: calc(var(--tv-unit) * 1.18);
-  line-height: 1.1;
-  font-variant-numeric: lining-nums tabular-nums;
+  gap: calc(var(--tv-unit) * 0.44) 0;
+  font:
+    500 calc(var(--tv-unit) * 1.04) / 1.2 system-ui,
+    sans-serif;
+  font-variant-numeric: tabular-nums;
 }
 
 .tv-library-caption .tv-art-progress > :first-child {
@@ -443,12 +445,12 @@
 .tv-library-caption .tv-art-progress .mobile-progress-track {
   grid-column: 1 / -1;
   grid-row: 1;
-  height: calc(var(--tv-unit) * 0.33);
-  background: #4e3b2d;
+  height: calc(var(--tv-unit) * 0.28);
+  background: #f3e5cf40;
 }
 
 .tv-library-caption .mobile-progress-fill {
-  background: #e9be62;
+  background: #e8c57e;
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -460,6 +462,13 @@
   .tv-shell .tv-art-caption,
   .tv-shell .tv-art-caption-content {
     transition: none;
+  }
+
+  .tv-library-caption .tv-art-title > .is-scrolling {
+    overflow: hidden;
+    max-width: 100%;
+    animation: none;
+    text-overflow: ellipsis;
   }
 
   .tv-library-stage,

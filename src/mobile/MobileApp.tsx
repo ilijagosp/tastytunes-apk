@@ -1747,7 +1747,7 @@ export function MobileApp({ television = false }: { television?: boolean }): Rea
   const libraryScene = tvArtworkActive && tvArtwork.scene === "library";
   const tvArtworkCaptionVisible = tvArtworkOpen && tvArtwork.captionVisible;
   const libraryMeterPlaying =
-    tvArtworkOpen && connected && isPlaying && (isRadio || (isUsbPlayback && !isTidalConnect));
+    tvArtworkOpen && connected && isPlaying && (isRadio || isUsbPlayback || isTidalConnect);
   const artworkPanel = tvArtwork.pickerOpen ? ".tv-scenes-picker" : ".tv-artwork-controls";
   const tvShell = useTvNavigation(
     television,
@@ -1759,6 +1759,7 @@ export function MobileApp({ television = false }: { television?: boolean }): Rea
   );
   const ArtworkFrame = television ? "button" : "div";
   const ArtworkPlaceholder = television ? "span" : "div";
+  const TvCaptionContent = libraryScene ? "div" : "span";
   const liveIndicator = isRadio && connected && (
     <span className="mobile-live-indicator" aria-label="Live radio stream">
       LIVE
@@ -1772,12 +1773,18 @@ export function MobileApp({ television = false }: { television?: boolean }): Rea
       ? "Album artwork. Press OK to view full screen. Press OK twice to retry the artwork search."
       : "Album artwork. Press OK to view full screen.";
   const tvCaption = (
-    <span
+    <TvCaptionContent
       className="tv-art-caption-content"
       data-visible={tvArtwork.captionVisible ? "" : undefined}
       aria-hidden={!tvArtworkCaptionVisible}
     >
-      <span className="tv-art-title">{title}</span>
+      {libraryScene ? (
+        <ScrollingLine key={title} className="tv-art-title">
+          {title}
+        </ScrollingLine>
+      ) : (
+        <span className="tv-art-title">{title}</span>
+      )}
       <span className="tv-art-artist">{artist}</span>
       <span className="tv-art-status">
         {liveIndicator ||
@@ -1791,7 +1798,7 @@ export function MobileApp({ television = false }: { television?: boolean }): Rea
             </span>
           ))}
       </span>
-    </span>
+    </TvCaptionContent>
   );
 
   return (

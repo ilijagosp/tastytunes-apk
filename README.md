@@ -1,19 +1,19 @@
 # TastyTunes for Android
 
-TastyTunes for Android controls Cambridge Audio StreamMagic players over your home network. One APK supports **Android phones, Android TV, and Google TV**. Version 0.13.27 was tested on a **Samsung Galaxy S23+** and a **Sony Bravia Android TV**.
+TastyTunes for Android controls Cambridge Audio StreamMagic players over your home network. One APK supports **Android phones, Android TV, and Google TV**. Version 0.13.32 was tested on a **Samsung Galaxy S23+** and a **Sony Bravia Android TV**.
 
 The `android` branch contains the Android port, based on [TastyTunes desktop 0.12.0](https://github.com/mjoblin/tastytunes/commit/6157e8e2192f95bd277f5cd17b5be60d7f24cb00). See the [desktop README](README.desktop.md) for the original app.
 
 ## Install and connect
 
-**[Download the 0.13.27 APK](https://github.com/ilijagosp/tastytunes-apk/releases/download/android-v0.13.27/tastytunes-v0.13.27-2026-12-20.apk)** · [Release notes and checksum](https://github.com/ilijagosp/tastytunes-apk/releases/tag/android-v0.13.27)
+**[Download the 0.13.32 APK](https://github.com/ilijagosp/tastytunes-apk/releases/download/android-v0.13.32/tastytunes-v0.13.32-2026-12-20.apk)** · [Release notes and checksum](https://github.com/ilijagosp/tastytunes-apk/releases/tag/android-v0.13.32)
 
 **Android phone.** Open the downloaded APK and tap **Install**. If Android asks, allow the app that opened the file to install apps. Allow notifications if you want to use the phone’s media controls.
 
 **Android TV or Google TV.** Connect your TV to your computer using Android Debug Bridge (ADB). From the folder containing the downloaded APK, run the command below. Then open TastyTunes from the TV’s Apps screen. [Android’s ADB setup and installation guide](https://developer.android.com/tools/adb)
 
 ```sh
-adb install -r tastytunes-v0.13.27-2026-12-20.apk
+adb install -r tastytunes-v0.13.32-2026-12-20.apk
 ```
 
 The cream-and-gold **tt** logo appears briefly on a charcoal background at startup.
@@ -47,7 +47,7 @@ The landscape Now Playing screen shows cover art alongside the track details and
 Focus the artwork on Now Playing and press **OK once** to open the full-screen view. Press **OK** on **Scenes** to choose a scene. TastyTunes remembers your choice.
 
 - **Cover** centers the album art on a full-screen blur that takes its colors from the artwork.
-- **Library** places the current album sleeve on a wooden stand beside a decorative analog VU meter. The needle moves during USB and radio playback and settles when playback pauses or stops. With reduced motion enabled, the needle stays at rest.
+- **Library** displays the current album sleeve on a two-tier **Stacked Ovals** oak stand beside a decorative analog VU meter. The caption sits on the grey wall, aligned with the top of the sleeve. Long track titles scroll, and the progress bar has equal margins on each side of the grey panel. The needle animates during USB, radio, and TIDAL Connect playback. It settles when playback pauses or stops and stays at rest when reduced motion is enabled.
 
 The caption shows the song title above the artist, with the progress bar and times for tracks with timing or a gold **LIVE** badge for radio. Press **Down** to hide the caption and **Up** to show it. Press **Back** to close the scene picker or return to Now Playing. On Now Playing, press **OK twice within half a second** on the artwork to retry the artwork search.
 
@@ -55,11 +55,11 @@ The caption shows the song title above the artist, with the progress bar and tim
 
 ### Android TV
 
-These 1920 × 1080 captures use sample streamer data. The Library scene is from 0.13.27. The other TV captures are from an earlier version.
+These 1920 × 1080 captures use sample streamer data. The Library scene is from 0.13.32. The other TV captures are from an earlier version.
 
 **Library scene**
 
-![Android TV Library scene with the current album sleeve on a wooden stand, a lit VU meter, and playback details](./docs/screenshots/tv-library-scene.png)
+![Android TV Library scene with the Sunrise sleeve on a two-tier oak stand, an amber VU meter, and track details on the grey wall](./docs/screenshots/tv-library-scene.png)
 
 **Now Playing**
 

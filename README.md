@@ -1,19 +1,19 @@
 # TastyTunes for Android
 
-TastyTunes for Android controls Cambridge Audio StreamMagic players over your home network. One APK supports **Android phones, Android TV, and Google TV**. Version 0.13.18 was tested on a **Samsung Galaxy S23+** and a **Sony Bravia Android TV**.
+TastyTunes for Android controls Cambridge Audio StreamMagic players over your home network. One APK supports **Android phones, Android TV, and Google TV**. Version 0.13.27 was tested on a **Samsung Galaxy S23+** and a **Sony Bravia Android TV**.
 
 The `android` branch contains the Android port, based on [TastyTunes desktop 0.12.0](https://github.com/mjoblin/tastytunes/commit/6157e8e2192f95bd277f5cd17b5be60d7f24cb00). See the [desktop README](README.desktop.md) for the original app.
 
 ## Install and connect
 
-**[Download the 0.13.18 APK](https://github.com/ilijagosp/tastytunes-apk/releases/download/android-v0.13.18/tastytunes-v0.13.18-2026-12-19.apk)** · [Release notes and checksum](https://github.com/ilijagosp/tastytunes-apk/releases/tag/android-v0.13.18)
+**[Download the 0.13.27 APK](https://github.com/ilijagosp/tastytunes-apk/releases/download/android-v0.13.27/tastytunes-v0.13.27-2026-12-20.apk)** · [Release notes and checksum](https://github.com/ilijagosp/tastytunes-apk/releases/tag/android-v0.13.27)
 
 **Android phone.** Open the downloaded APK and tap **Install**. If Android asks, allow the app that opened the file to install apps. Allow notifications if you want to use the phone’s media controls.
 
 **Android TV or Google TV.** Connect your TV to your computer using Android Debug Bridge (ADB). From the folder containing the downloaded APK, run the command below. Then open TastyTunes from the TV’s Apps screen. [Android’s ADB setup and installation guide](https://developer.android.com/tools/adb)
 
 ```sh
-adb install -r tastytunes-v0.13.18-2026-12-19.apk
+adb install -r tastytunes-v0.13.27-2026-12-20.apk
 ```
 
 The cream-and-gold **tt** logo appears briefly on a charcoal background at startup.
@@ -26,7 +26,8 @@ To build from source, see [Build the Android APK](#build-the-android-apk).
 
 - Discover your player on the local network, or enter its IP address under the sliders icon.
 - Browse and manage radio presets, browse USB music attached to the player, and view its playback queue.
-- On phones, tap a Presets card to play the station or use its three-dot button to open the options. Presets and USB folders use the same rounded card layout.
+- Queue, Presets, and USB Library use matching cards and typography on phones and TV. The current track is highlighted in the Queue, and USB Favorites use compact rows on phones.
+- On phones, tap a Presets card to play the station or use its three-dot button to open the options.
 - Use Now Playing and the Android media notification for playback controls and artwork. When TIDAL Connect playback is active, TastyTunes can show and control it.
 - Follow USB track progress on your phone and TV, whichever device started playback, when the streamer supplies timing.
 - Tap Play to wake a reachable player from network standby and request playback.
@@ -43,15 +44,22 @@ The landscape Now Playing screen shows cover art alongside the track details and
 
 ### Full-screen artwork
 
-Focus the artwork on Now Playing and press **OK once** to open the full-screen view. The cover glides to the center over a blur that takes its colors from the artwork. Press **OK twice within half a second** on Now Playing to retry the artwork search.
+Focus the artwork on Now Playing and press **OK once** to open the full-screen view. Press **OK** on **Scenes** to choose a scene. TastyTunes remembers your choice.
 
-The caption shows the song title above the artist, with the progress bar and times for tracks with timing or a gold **LIVE** badge for radio. Press **Down** to hide the caption and **Up** to show it. Press **Back** to return to Now Playing with focus on the artwork.
+- **Cover** centers the album art on a full-screen blur that takes its colors from the artwork.
+- **Library** places the current album sleeve on a wooden stand beside a decorative analog VU meter. The needle moves during USB and radio playback and settles when playback pauses or stops. With reduced motion enabled, the needle stays at rest.
+
+The caption shows the song title above the artist, with the progress bar and times for tracks with timing or a gold **LIVE** badge for radio. Press **Down** to hide the caption and **Up** to show it. Press **Back** to close the scene picker or return to Now Playing. On Now Playing, press **OK twice within half a second** on the artwork to retry the artwork search.
 
 ## Screenshots
 
 ### Android TV
 
-These 1920 × 1080 captures show the 0.13.14 interface with sample streamer data.
+These 1920 × 1080 captures use sample streamer data. The Library scene is from 0.13.27. The other TV captures are from an earlier version.
+
+**Library scene**
+
+![Android TV Library scene with the current album sleeve on a wooden stand, a lit VU meter, and playback details](./docs/screenshots/tv-library-scene.png)
 
 **Now Playing**
 
@@ -67,7 +75,7 @@ These 1920 × 1080 captures show the 0.13.14 interface with sample streamer data
 
 ### Android phone
 
-The Presets screenshots show the earlier phone layout.
+The Queue and Presets screenshots show earlier phone layouts.
 
 | Live radio | TIDAL Connect | USB playback |
 | :---: | :---: | :---: |

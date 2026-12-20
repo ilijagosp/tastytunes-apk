@@ -2,18 +2,33 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react
 
 const doublePressWindow = 500;
 const returnFallback = 350;
+const sceneStorageKey = "tastytunes.android.tv-scene";
 type ArtworkView = "normal" | "cover" | "returning";
+type TvScene = "cover" | "library";
 
-export function useTvArtworkView(available: boolean) {
+export function useTvArtworkView(television: boolean, available: boolean) {
   const [view, setView] = useState<ArtworkView>("normal");
   const [captionVisible, setCaptionVisible] = useState(true);
+  const [pickerOpen, setPickerOpen] = useState(false);
+  const [scene, setScene] = useState<TvScene>(() => {
+    const saved = television ? localStorage.getItem(sceneStorageKey) : null;
+    return saved === "library" || saved === "turntable" ? "library" : "cover";
+  });
   const frame = useRef<HTMLElement | null>(null);
   const selection = useRef<{ key: string; timer: number } | null>(null);
   const attachArtwork = useCallback((element: HTMLElement | null): void => {
     frame.current = element;
   }, []);
   const active = view !== "normal";
-  const close = (): void => setView("returning");
+  const close = useCallback((): void => {
+    setPickerOpen(false);
+    setView("returning");
+  }, []);
+  const pickScene = (next: TvScene): void => {
+    setScene(next);
+    localStorage.setItem(sceneStorageKey, next);
+    setPickerOpen(false);
+  };
   const cancelSelection = useCallback((): boolean => {
     if (!selection.current) return false;
     window.clearTimeout(selection.current.timer);
@@ -52,7 +67,7 @@ export function useTvArtworkView(available: boolean) {
   }, [available, cancelSelection]);
 
   useEffect(() => {
-    if (view === "cover" && !available) setView("returning");
+    if (view === "cover" && !available) close();
     if (view !== "returning") return;
 
     const artwork = frame.current;
@@ -67,7 +82,7 @@ export function useTvArtworkView(available: boolean) {
       artwork?.removeEventListener("transitionend", onTransitionEnd);
       window.clearTimeout(timer);
     };
-  }, [available, view]);
+  }, [available, close, view]);
 
   useLayoutEffect(() => {
     const artwork = frame.current;
@@ -96,5 +111,9 @@ export function useTvArtworkView(available: boolean) {
     close,
     captionVisible,
     setCaptionVisible,
+    scene,
+    pickScene,
+    pickerOpen,
+    setPickerOpen,
   };
 }

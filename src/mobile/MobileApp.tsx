@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import {
   ArrowLeft,
   ArrowDown,
@@ -50,6 +50,8 @@ import { browseUsb, findUsbLibrary, playUsbAlbum, playUsbTrack, type UsbLibrary 
 import { useTvArtworkView } from "./tvArtworkView";
 import { focusActiveTvTab, useTvNavigation } from "./tvNavigation";
 
+const TvLibrary = lazy(() => import("./TvLibrary"));
+
 type Page = "now-playing" | "queue" | "presets" | "usb";
 type Frame = { path?: string; params?: { data?: unknown; [key: string]: unknown } };
 type PlayState = {
@@ -76,7 +78,6 @@ type PlayState = {
     duration?: number | null;
     lossless?: boolean | null;
     mqa?: string | null;
-    stream_url?: string | null;
   } | null;
 };
 type NowPlaying = {
@@ -1247,6 +1248,10 @@ export function MobileApp({ television = false }: { television?: boolean }): Rea
   };
 
   const handleAndroidBack = (): void => {
+    if (tvArtwork.pickerOpen) {
+      tvArtwork.setPickerOpen(false);
+      return;
+    }
     if (tvArtwork.active) {
       tvArtwork.close();
       return;
@@ -1736,17 +1741,21 @@ export function MobileApp({ television = false }: { television?: boolean }): Rea
                 : null;
   const tvArtworkAvailable =
     television && page === "now-playing" && !tvPanel && connected && !playerResyncing;
-  const tvArtwork = useTvArtworkView(tvArtworkAvailable);
+  const tvArtwork = useTvArtworkView(television, tvArtworkAvailable);
   const tvArtworkActive = tvArtwork.active && page === "now-playing";
   const tvArtworkOpen = tvArtwork.view === "cover" && tvArtworkActive;
+  const libraryScene = tvArtworkActive && tvArtwork.scene === "library";
   const tvArtworkCaptionVisible = tvArtworkOpen && tvArtwork.captionVisible;
+  const libraryMeterPlaying =
+    tvArtworkOpen && connected && isPlaying && (isRadio || (isUsbPlayback && !isTidalConnect));
+  const artworkPanel = tvArtwork.pickerOpen ? ".tv-scenes-picker" : ".tv-artwork-controls";
   const tvShell = useTvNavigation(
     television,
     page === "usb" ? `usb/${ip}/${currentUsbPathKey}` : page,
-    tvArtworkActive ? ".tv-art-backdrop" : tvPanel,
+    tvArtworkOpen ? artworkPanel : tvArtworkActive ? ".tv-art-backdrop" : tvPanel,
     page !== "usb" || !usbLoading,
     page !== "now-playing",
-    tvArtworkOpen ? tvArtwork.setCaptionVisible : undefined,
+    tvArtworkOpen && !tvArtwork.pickerOpen ? tvArtwork.setCaptionVisible : undefined,
   );
   const ArtworkFrame = television ? "button" : "div";
   const ArtworkPlaceholder = television ? "span" : "div";
@@ -1762,12 +1771,35 @@ export function MobileApp({ television = false }: { television?: boolean }): Rea
     : canRetryTvArtwork
       ? "Album artwork. Press OK to view full screen. Press OK twice to retry the artwork search."
       : "Album artwork. Press OK to view full screen.";
+  const tvCaption = (
+    <span
+      className="tv-art-caption-content"
+      data-visible={tvArtwork.captionVisible ? "" : undefined}
+      aria-hidden={!tvArtworkCaptionVisible}
+    >
+      <span className="tv-art-title">{title}</span>
+      <span className="tv-art-artist">{artist}</span>
+      <span className="tv-art-status">
+        {liveIndicator ||
+          (showTrackProgress && duration != null && (
+            <span className="tv-art-progress">
+              <span>{formatPlaybackTime(boundedPosition)}</span>
+              <span className="mobile-progress-track">
+                <span className="mobile-progress-fill" style={{ width: `${progressPercent}%` }} />
+              </span>
+              <span>{formatPlaybackTime(duration)}</span>
+            </span>
+          ))}
+      </span>
+    </span>
+  );
 
   return (
     <main
       className={television ? "mobile-shell tv-shell" : "mobile-shell"}
       ref={television ? tvShell : undefined}
       data-tv-artwork-view={tvArtworkActive ? tvArtwork.view : undefined}
+      data-tv-artwork-scene={libraryScene ? "library" : undefined}
     >
       <header className="mobile-header" inert={tvArtworkActive || undefined}>
         <div>
@@ -1900,7 +1932,53 @@ export function MobileApp({ television = false }: { television?: boolean }): Rea
         <section className="mobile-player" aria-live="polite">
           {television && (
             <div className="tv-art-backdrop" aria-hidden="true">
-              {tvArtworkActive && tvArtworkImage && <img src={tvArtworkImage} alt="" />}
+              {tvArtworkActive && !libraryScene && tvArtworkImage && (
+                <img src={tvArtworkImage} alt="" />
+              )}
+            </div>
+          )}
+          {libraryScene && (
+            <Suspense fallback={null}>
+              <TvLibrary
+                caption={tvCaption}
+                artwork={tvArtworkImage}
+                playing={libraryMeterPlaying}
+              />
+            </Suspense>
+          )}
+          {tvArtworkOpen && (
+            <div className="tv-artwork-controls">
+              {tvArtwork.pickerOpen ? (
+                <div className="tv-scenes-picker" role="menu" aria-label="Scenes">
+                  <button
+                    type="button"
+                    role="menuitemradio"
+                    aria-checked={!libraryScene}
+                    data-tv-start={!libraryScene ? "" : undefined}
+                    onClick={() => tvArtwork.pickScene("cover")}
+                  >
+                    Cover
+                  </button>
+                  <button
+                    type="button"
+                    role="menuitemradio"
+                    aria-checked={libraryScene}
+                    data-tv-start={libraryScene ? "" : undefined}
+                    onClick={() => tvArtwork.pickScene("library")}
+                  >
+                    Library
+                  </button>
+                </div>
+              ) : (
+                <button
+                  className="tv-scenes-trigger"
+                  type="button"
+                  aria-label="Scenes. Press OK to choose between Cover and Library."
+                  onClick={() => tvArtwork.setPickerOpen(true)}
+                >
+                  Scenes
+                </button>
+              )}
             </div>
           )}
           <ArtworkFrame
@@ -1980,32 +2058,7 @@ export function MobileApp({ television = false }: { television?: boolean }): Rea
             {artworkRetryPendingKey === artworkLookupKey && !!artworkLookupKey && (
               <LoaderCircle className="mobile-art-retry-spinner" size={13} aria-label="" />
             )}
-            {television && (
-              <span className="tv-art-caption" aria-hidden={!tvArtworkCaptionVisible}>
-                <span
-                  className="tv-art-caption-content"
-                  data-visible={tvArtwork.captionVisible ? "" : undefined}
-                >
-                  <span className="tv-art-title">{title}</span>
-                  <span className="tv-art-artist">{artist}</span>
-                  <span className="tv-art-status">
-                    {liveIndicator ||
-                      (showTrackProgress && duration != null && (
-                        <span className="tv-art-progress">
-                          <span>{formatPlaybackTime(boundedPosition)}</span>
-                          <span className="mobile-progress-track">
-                            <span
-                              className="mobile-progress-fill"
-                              style={{ width: `${progressPercent}%` }}
-                            />
-                          </span>
-                          <span>{formatPlaybackTime(duration)}</span>
-                        </span>
-                      ))}
-                  </span>
-                </span>
-              </span>
-            )}
+            {television && !libraryScene && <span className="tv-art-caption">{tvCaption}</span>}
           </ArtworkFrame>
           <div className="mobile-track" inert={tvArtworkActive || undefined}>
             {artist && <ScrollingLine className="mobile-artist-line">{artist}</ScrollingLine>}
@@ -2356,7 +2409,7 @@ export function MobileApp({ television = false }: { television?: boolean }): Rea
       {page === "usb" && (
         <section
           ref={usbList}
-          className="mobile-list-page"
+          className={usbPath.length === 1 ? "mobile-list-page mobile-usb-home" : "mobile-list-page"}
           onScroll={(event) =>
             !usbNavigationPending.current &&
             usbScrollPositions.current.set(currentUsbPathKey, event.currentTarget.scrollTop)
